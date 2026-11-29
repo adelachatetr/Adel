@@ -370,7 +370,7 @@ export const ChequeFormModal: React.FC<ChequeFormModalProps> = ({
                 <option value="TRANSPORT_TRACTION">5. FTT – Transport terrestre</option>
                 <option value="ASSURANCE_CAAT">6. ASS – Assurance importation</option>
                 <option value="CAUTION_CONTENEUR">7. CC – Cautions et consignations</option>
-                <option value="CX">8. PAD – Pénalités et amendes</option>
+                <option value="CX">8. Pénalités & Amendes (CX)</option>
                 <option value="AUTRE_DEBOURS">9. AFD – Autres frais et débours</option>
               </select>
             </div>

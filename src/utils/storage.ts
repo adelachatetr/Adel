@@ -344,8 +344,8 @@ export const CATEGORY_LABELS: Record<ChequeCategory, { label: string; short: str
     color: 'amber'
   },
   CX: {
-    label: '8. PAD – Pénalités et amendes',
-    short: 'PAD · Pénalités & Amendes',
+    label: '8. Pénalités & Amendes (CX)',
+    short: 'Pénalités & Amendes (CX)',
     color: 'orange'
   },
   AUTRE_DEBOURS: {
