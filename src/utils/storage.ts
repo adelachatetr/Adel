@@ -109,6 +109,7 @@ export function loadStoredCheques(): TransitCheque[] {
       .map(c => ({
         ...c,
         currency: 'DA',
+        expenseNature: normalizeExpenseNature(c.expenseNature) || c.expenseNature,
         bankName: (!c.bankName || !c.bankName.toUpperCase().includes('BEA') || c.bankName === 'BEA (Banque Extérieure d\'Algérie)')
           ? 'BEA Constantine (Banque Extérieure d\'Algérie)'
           : c.bankName,
@@ -360,10 +361,19 @@ export const CATEGORY_LABELS: Record<ChequeCategory, { label: string; short: str
   }
 };
 
+export const MERGED_FFM_FRET_NATURE = 'Fret maritime & Frais CMA CGM, MSC, Maersk';
+
+export function normalizeExpenseNature(expenseNature?: string): string {
+  const trimmed = (expenseNature || '').trim();
+  if (trimmed === 'Fret maritime' || trimmed === 'Frais CMA CGM, MSC, Maersk') {
+    return MERGED_FFM_FRET_NATURE;
+  }
+  return trimmed;
+}
+
 export const CATEGORY_EXPENSE_NATURES: Record<ChequeCategory, string[]> = {
   FRAIS_MARITIMES: [
-    'Fret maritime',
-    'Frais CMA CGM, MSC, Maersk',
+    MERGED_FFM_FRET_NATURE,
     'Frais d\'échange documentaire (Exchange)',
     'Frais de connaissement (B/L)',
     'Frais BAD (Bon à délivrer)',

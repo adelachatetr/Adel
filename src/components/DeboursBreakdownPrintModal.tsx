@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X, Download } from 'lucide-react';
 import { TransitCheque } from '../types/transit';
-import { formatAmount, formatShortDate, CATEGORY_LABELS, CHEQUE_NATURE_LABELS } from '../utils/storage';
+import { formatAmount, formatShortDate, CATEGORY_LABELS, CHEQUE_NATURE_LABELS, normalizeExpenseNature } from '../utils/storage';
 import { GICA_LOGO_BASE64 } from '../data/logoData';
 
 interface DeboursBreakdownPrintModalProps {
@@ -93,7 +93,7 @@ export const DeboursBreakdownPrintModal: React.FC<DeboursBreakdownPrintModalProp
     const cat = c.category;
     const val = typeof c.amount === 'number' ? c.amount : parseFloat(String(c.amount).replace(/[^0-9.-]+/g, '')) || 0;
     const catInfo = CATEGORY_LABELS[cat as keyof typeof CATEGORY_LABELS];
-    const natureLabel = c.expenseNature?.trim() || `${catInfo?.short || cat} (Non précisée)`;
+    const natureLabel = normalizeExpenseNature(c.expenseNature) || `${catInfo?.short || cat} (Non précisée)`;
 
     if (!categoriesMap[cat]) {
       categoriesMap[cat] = { count: 0, totalAmount: 0, chequesList: [], subNaturesMap: {} };

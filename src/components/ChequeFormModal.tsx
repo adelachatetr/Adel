@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Check, Container, FileText, AlertCircle } from 'lucide-react';
 import { TransitCheque, TransitDossier, ChequeDirection, ChequeCategory, ChequeStatus, ChequeNature } from '../types/transit';
 import { SHIPPING_LINES, TRANSIT_AGENTS } from '../data/mockTransitData';
-import { CATEGORY_EXPENSE_NATURES } from '../utils/storage';
+import { CATEGORY_EXPENSE_NATURES, normalizeExpenseNature } from '../utils/storage';
 
 interface ChequeFormModalProps {
   isOpen: boolean;
@@ -64,7 +64,7 @@ export const ChequeFormModal: React.FC<ChequeFormModalProps> = ({
       setDirection(editingCheque.direction);
       setCategory(editingCheque.category);
       setExpenseNature(
-        editingCheque.expenseNature || CATEGORY_EXPENSE_NATURES[editingCheque.category]?.[0] || ''
+        normalizeExpenseNature(editingCheque.expenseNature) || CATEGORY_EXPENSE_NATURES[editingCheque.category]?.[0] || ''
       );
       setAmount(
         nature === 'A_BLANC' && (editingCheque.amount === 0 || !editingCheque.amount)

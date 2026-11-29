@@ -11,7 +11,7 @@ import {
   Printer
 } from 'lucide-react';
 import { TransitCheque, TransitDossier } from '../types/transit';
-import { formatAmount, formatShortDate, STATUS_CONFIG, CATEGORY_LABELS } from '../utils/storage';
+import { formatAmount, formatShortDate, STATUS_CONFIG, CATEGORY_LABELS, normalizeExpenseNature } from '../utils/storage';
 import { DeboursBreakdownPrintModal } from './DeboursBreakdownPrintModal';
 
 interface DashboardViewProps {
@@ -78,7 +78,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       }
       acc[c.category].amount += c.amount;
       acc[c.category].count += 1;
-      const natureKey = c.expenseNature?.trim() || 'Non précisée';
+      const natureKey = normalizeExpenseNature(c.expenseNature) || 'Non précisée';
       if (!acc[c.category].subNatures[natureKey]) {
         acc[c.category].subNatures[natureKey] = { amount: 0, count: 0 };
       }
@@ -92,7 +92,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const expenseNatureBreakdown = Object.values(
     emittedValidCheques.reduce((acc, c) => {
       const catInfo = CATEGORY_LABELS[c.category as keyof typeof CATEGORY_LABELS];
-      const natureLabel = c.expenseNature?.trim() || `${catInfo?.short || c.category} (Non précisée)`;
+      const natureLabel = normalizeExpenseNature(c.expenseNature) || `${catInfo?.short || c.category} (Non précisée)`;
       const key = `${c.category}::${natureLabel}`;
       if (!acc[key]) {
         acc[key] = {

@@ -18,7 +18,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { TransitCheque, ChequeStatus, ChequeCategory, ChequeNature } from '../types/transit';
-import { formatAmount, formatShortDate, STATUS_CONFIG, CATEGORY_LABELS, CHEQUE_NATURE_LABELS, CATEGORY_EXPENSE_NATURES } from '../utils/storage';
+import { formatAmount, formatShortDate, STATUS_CONFIG, CATEGORY_LABELS, CHEQUE_NATURE_LABELS, CATEGORY_EXPENSE_NATURES, normalizeExpenseNature } from '../utils/storage';
 
 interface ChequesTableViewProps {
   cheques: TransitCheque[];
@@ -129,7 +129,7 @@ export const ChequesTableView: React.FC<ChequesTableViewProps> = ({
       }
 
       // Expense nature filter
-      if (expenseNatureFilter !== 'ALL' && (c.expenseNature || '') !== expenseNatureFilter) {
+      if (expenseNatureFilter !== 'ALL' && normalizeExpenseNature(c.expenseNature) !== expenseNatureFilter) {
         return false;
       }
 
@@ -393,7 +393,7 @@ export const ChequesTableView: React.FC<ChequesTableViewProps> = ({
               {categoryFilter !== 'ALL' ? (
                 (CATEGORY_EXPENSE_NATURES[categoryFilter] || []).map(item => {
                   const count = cheques.filter(
-                    c => c.category === categoryFilter && c.expenseNature === item
+                    c => c.category === categoryFilter && normalizeExpenseNature(c.expenseNature) === item
                   ).length;
                   return (
                     <option key={item} value={item}>
@@ -408,7 +408,7 @@ export const ChequesTableView: React.FC<ChequesTableViewProps> = ({
                   return (
                     <optgroup key={catKey} label={catVal.label}>
                       {items.map(item => {
-                        const count = cheques.filter(c => c.expenseNature === item).length;
+                        const count = cheques.filter(c => normalizeExpenseNature(c.expenseNature) === item).length;
                         return (
                           <option key={`${catKey}-${item}`} value={item}>
                             {item} ({count})
