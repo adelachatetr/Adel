@@ -104,7 +104,8 @@ export const DossiersView: React.FC<DossiersViewProps> = ({
       normalizeText(d.declarationNumber).includes(q) ||
       normalizeText(d.deliveryMode).includes(q) ||
       normalizeText(d.vesselName).includes(q) ||
-      normalizeText(d.portOfDischarge).includes(q)
+      normalizeText(d.portOfDischarge).includes(q) ||
+      normalizeText(d.rcpNumber).includes(q)
     );
   });
 
@@ -515,6 +516,11 @@ export const DossiersView: React.FC<DossiersViewProps> = ({
                     {selectedDossier.receptionDate && (
                       <span className="text-indigo-900 font-bold bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 flex items-center gap-1">
                         📥 Réception dossier : <strong className="font-mono">{formatShortDate(selectedDossier.receptionDate)}</strong>
+                      </span>
+                    )}
+                    {selectedDossier.rcpNumber && (
+                      <span className="text-indigo-900 font-bold bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 flex items-center gap-1">
+                        N° RCP : <strong className="font-mono">{selectedDossier.rcpNumber}</strong>
                       </span>
                     )}
                     {selectedDossier.forwarderHandoverDate && (

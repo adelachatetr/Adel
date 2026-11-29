@@ -118,6 +118,7 @@ export interface TransitDossier {
   forwarderDeclarationDate?: string; // Date de déclaration du transitaire
   forwarderHandoverDate?: string;    // Date remise dossier transitaire
   receptionDate?: string;      // Date de réception du dossier (statut Réceptionné)
+  rcpNumber?: string;          // N° RCP associé à la réception du dossier
   portOfDischarge: string;     // Port / Aéroport
   goodsDescription: string;    // Désignation marchandise
   containerCount: number;

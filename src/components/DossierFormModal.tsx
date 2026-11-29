@@ -37,6 +37,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
   const [containerUnit, setContainerUnit] = useState<PackagingUnit>('CONTENEURS');
   const [status, setStatus] = useState<DossierStatus>('OUVERT');
   const [receptionDate, setReceptionDate] = useState('');
+  const [rcpNumber, setRcpNumber] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -67,6 +68,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
       setContainerUnit(editingDossier.containerUnit || 'CONTENEURS');
       setStatus(editingDossier.status);
       setReceptionDate(editingDossier.receptionDate || '');
+      setRcpNumber(editingDossier.rcpNumber || '');
       setFormError(null);
     } else {
       setDossierNumber('');
@@ -87,6 +89,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
       setContainerUnit('CONTENEURS');
       setStatus('OUVERT');
       setReceptionDate('');
+      setRcpNumber('');
       setFormError(null);
     }
   }, [editingDossier, isOpen]);
@@ -99,6 +102,11 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
 
     if (!dossierNumber.trim() || !clientName.trim() || !blNumber.trim()) {
       setFormError('Veuillez renseigner au moins le Nom Fournisseur, le N° BC/CNT et le N° de Facture Commerciale.');
+      return;
+    }
+
+    if (status === 'RECEPTIONNE' && !receptionDate.trim()) {
+      setFormError('Veuillez obligatoirement saisir la Date de réception du dossier lorsque le statut est « Réceptionné ».');
       return;
     }
 
@@ -128,7 +136,8 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
       containerCount: Number(containerCount) || 1,
       containerUnit,
       status,
-      receptionDate: receptionDate || undefined
+      receptionDate: receptionDate || undefined,
+      rcpNumber: rcpNumber.trim() || undefined
     });
   };
 
@@ -538,18 +547,37 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
                 </button>
               </div>
 
-              {(status === 'RECEPTIONNE' || Boolean(receptionDate)) && (
-                <div className="mt-3 p-3 rounded-xl bg-indigo-50/80 border border-indigo-200 flex flex-col sm:flex-row sm:items-center gap-2.5">
-                  <label className="text-xs font-bold text-indigo-900 flex items-center gap-1.5 shrink-0">
-                    <CalendarCheck className="h-4 w-4 text-indigo-700" />
-                    <span>Date de réception du dossier :</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={receptionDate}
-                    onChange={e => setReceptionDate(e.target.value)}
-                    className="flex-1 bg-white border border-indigo-300 rounded-xl px-3 py-2 text-slate-900 font-medium focus:outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 shadow-2xs"
-                  />
+              {(status === 'RECEPTIONNE' || Boolean(receptionDate) || Boolean(rcpNumber)) && (
+                <div className="mt-3 p-3 rounded-xl bg-indigo-50/80 border border-indigo-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-indigo-900 flex items-center gap-1.5 mb-1">
+                      <CalendarCheck className="h-4 w-4 text-indigo-700 shrink-0" />
+                      <span>
+                        Date de réception du dossier{' '}
+                        {status === 'RECEPTIONNE' && <span className="text-rose-600">*</span>}
+                      </span>
+                    </label>
+                    <input
+                      type="date"
+                      required={status === 'RECEPTIONNE'}
+                      value={receptionDate}
+                      onChange={e => setReceptionDate(e.target.value)}
+                      className="w-full bg-white border border-indigo-300 rounded-xl px-3 py-2 text-slate-900 font-medium focus:outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 shadow-2xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-indigo-900 block mb-1">
+                      N° RCP
+                    </label>
+                    <input
+                      type="text"
+                      value={rcpNumber}
+                      onChange={e => setRcpNumber(e.target.value)}
+                      placeholder="ex: RCP-2026-001"
+                      className="w-full bg-white border border-indigo-300 rounded-xl px-3 py-2 text-slate-900 font-mono font-bold focus:outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 shadow-2xs"
+                    />
+                  </div>
                 </div>
               )}
             </div>

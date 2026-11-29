@@ -545,6 +545,7 @@ export default function App() {
         containerUnit: data.containerUnit || 'CONTENEURS',
         status: data.status || 'OUVERT',
         receptionDate: data.receptionDate,
+        rcpNumber: data.rcpNumber?.trim() || undefined,
         openedDate: new Date().toISOString().slice(0, 10),
         updatedAt: new Date().toISOString(),
         totalProvisionsReceived: 0

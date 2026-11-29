@@ -386,7 +386,21 @@ export const DossierPrintModal: React.FC<DossierPrintModalProps> = ({
                 </span>
               </div>
             )}
-            <div className={`col-span-2 ${dossier.receptionDate ? 'sm:col-span-2' : 'sm:col-span-3'} pt-1 border-t border-slate-200/80 sm:border-t-0 sm:pt-0`}>
+            {dossier.rcpNumber && (
+              <div>
+                <span className="text-slate-500 block text-[10px] uppercase font-bold">N° RCP</span>
+                <span className="font-medium text-indigo-900 font-mono">
+                  {dossier.rcpNumber}
+                </span>
+              </div>
+            )}
+            <div className={`col-span-2 ${
+              dossier.receptionDate && dossier.rcpNumber
+                ? 'sm:col-span-1'
+                : dossier.receptionDate || dossier.rcpNumber
+                ? 'sm:col-span-2'
+                : 'sm:col-span-3'
+            } pt-1 border-t border-slate-200/80 sm:border-t-0 sm:pt-0`}>
               <span className="text-slate-500 block text-[10px] uppercase font-bold">Désignation Marchandises</span>
               <span className="font-medium text-slate-900 block">{dossier.goodsDescription}</span>
             </div>
