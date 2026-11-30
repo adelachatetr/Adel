@@ -25,6 +25,26 @@ function escapeHtmlServer(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function formatEmailLineHtmlServer(rawLine: string): string {
+  const escaped = escapeHtmlServer(rawLine);
+  const trimmed = escaped.trim();
+
+  if (trimmed.startsWith('- ')) {
+    const body = trimmed.slice(2);
+    const formattedParts = body.split(/\s+\|\s+/).map((part, idx) => {
+      const prefix = idx === 0 ? '- ' : '';
+      const colonIdx = part.indexOf(':');
+      if (colonIdx > 0) {
+        return `<strong>${prefix}${part.slice(0, colonIdx + 1)}</strong>${part.slice(colonIdx + 1)}`;
+      }
+      return `${prefix}${part}`;
+    });
+    return formattedParts.join(' &nbsp;|&nbsp; ');
+  }
+
+  return escaped;
+}
+
 function buildFormattedEmailHtmlServer(fullTextBody: string, companyName: string): string {
   const paragraphs = fullTextBody
     .replace(/\r\n/g, '\n')
@@ -35,7 +55,7 @@ function buildFormattedEmailHtmlServer(fullTextBody: string, companyName: string
   const htmlParagraphs = paragraphs.map((paragraph, index) => {
     const linesHtml = paragraph
       .split('\n')
-      .map(line => escapeHtmlServer(line))
+      .map(line => formatEmailLineHtmlServer(line))
       .join('<br/>');
     const marginBottom = index === paragraphs.length - 1 ? '0' : '13px';
     return `<p style="margin: 0 0 ${marginBottom} 0; font-size: 13px; line-height: 1.5; color: #0f172a;">${linesHtml}</p>`;

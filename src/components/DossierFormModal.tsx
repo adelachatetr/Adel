@@ -395,7 +395,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-5">
+            <div className="sm:col-span-6">
               <label className="block text-slate-700 font-semibold mb-1">
                 Nombre de conteneurs / Caisses / Palettes
               </label>
@@ -405,22 +405,24 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
                   min="0"
                   value={containerCount}
                   onChange={e => setContainerCount(parseInt(e.target.value) || 0)}
-                  className="w-24 shrink-0 bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 font-mono font-bold focus:border-cyan-600"
+                  className="w-20 shrink-0 bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 font-mono font-bold focus:border-cyan-600"
                 />
                 <select
                   value={containerUnit}
                   onChange={e => setContainerUnit(e.target.value as PackagingUnit)}
                   className="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2.5 text-slate-900 font-bold focus:border-cyan-600 cursor-pointer"
-                  title="Choisir Conteneurs, Caisse ou Palettes"
+                  title="Choisir Conteneurs, Conteneur 20 pieds, Conteneur 40 pieds, Caisse ou Palettes"
                 >
                   <option value="CONTENEURS">Conteneurs</option>
+                  <option value="CONTENEURS_20">Conteneur 20 pieds</option>
+                  <option value="CONTENEURS_40">Conteneur 40 pieds</option>
                   <option value="CAISSE">Caisse</option>
                   <option value="PALETTES">Palettes</option>
                 </select>
               </div>
             </div>
 
-            <div className="sm:col-span-7">
+            <div className="sm:col-span-6">
               <label className="block text-slate-700 font-semibold mb-1">
                 Statut du Dossier
               </label>

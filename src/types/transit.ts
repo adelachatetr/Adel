@@ -97,7 +97,45 @@ export type DeliveryMode = 'CFR' | 'FOB';
 
 export type DemandNature = 'B/C' | 'Contrat';
 
-export type PackagingUnit = 'CONTENEURS' | 'CAISSE' | 'PALETTES';
+export type PackagingUnit = 'CONTENEURS' | 'CONTENEURS_20' | 'CONTENEURS_40' | 'CAISSE' | 'PALETTES';
+
+export function getPackagingGridLabel(unit?: PackagingUnit): string {
+  switch (unit) {
+    case 'CAISSE':
+      return 'Caisses Déclarées';
+    case 'PALETTES':
+      return 'Palettes Déclarées';
+    case 'CONTENEURS_20':
+      return 'Conteneurs 20 pieds';
+    case 'CONTENEURS_40':
+      return 'Conteneurs 40 pieds';
+    default:
+      return 'Conteneurs Déclarés';
+  }
+}
+
+export function formatPackagingUnitText(count: number, unit?: PackagingUnit, capitalized = false): string {
+  const safeCount = Number.isFinite(count) ? count : 0;
+  let label = 'conteneur(s)';
+  switch (unit) {
+    case 'CAISSE':
+      label = capitalized ? 'Caisse(s)' : 'caisse(s)';
+      break;
+    case 'PALETTES':
+      label = capitalized ? 'Palette(s)' : 'palette(s)';
+      break;
+    case 'CONTENEURS_20':
+      label = capitalized ? 'Conteneur(s) 20 pieds' : 'conteneur(s) 20 pieds';
+      break;
+    case 'CONTENEURS_40':
+      label = capitalized ? 'Conteneur(s) 40 pieds' : 'conteneur(s) 40 pieds';
+      break;
+    default:
+      label = capitalized ? 'Conteneur(s)' : 'conteneur(s)';
+      break;
+  }
+  return `${safeCount} ${label}`;
+}
 
 export interface TransitDossier {
   id: string;
@@ -123,7 +161,7 @@ export interface TransitDossier {
   portOfDischarge: string;     // Port / Aéroport
   goodsDescription: string;    // Désignation marchandise
   containerCount: number;
-  containerUnit?: PackagingUnit; // Choix Conteneurs, Caisse ou Palettes
+  containerUnit?: PackagingUnit; // Choix Conteneurs (20'/40'), Caisse ou Palettes
   status: DossierStatus;
   openedDate: string;
   updatedAt?: string;

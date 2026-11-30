@@ -13,7 +13,7 @@ import {
   X,
   Anchor
 } from 'lucide-react';
-import { TransitDossier, TransitCheque, DossierStatus } from '../types/transit';
+import { TransitDossier, TransitCheque, DossierStatus, formatPackagingUnitText } from '../types/transit';
 import { formatAmount, formatEuroAmount, formatShortDate, CATEGORY_LABELS, STATUS_CONFIG, DOSSIER_STATUS_CONFIG, CHEQUE_NATURE_LABELS } from '../utils/storage';
 
 interface DossiersViewProps {
@@ -501,7 +501,7 @@ export const DossiersView: React.FC<DossiersViewProps> = ({
                     )}
                     <span>Marchandise : {selectedDossier.goodsDescription}</span>
                     <span>
-                      Colisage : <strong className="font-mono text-slate-700">{selectedDossier.containerCount} {selectedDossier.containerUnit === 'CAISSE' ? 'Caisse(s)' : selectedDossier.containerUnit === 'PALETTES' ? 'Palette(s)' : 'Conteneur(s)'}</strong>
+                      Colisage : <strong className="font-mono text-slate-700">{formatPackagingUnitText(selectedDossier.containerCount, selectedDossier.containerUnit, true)}</strong>
                     </span>
                     {selectedDossier.berthingDate && (
                       <span className="text-cyan-900 font-bold bg-cyan-50 px-2 py-0.5 rounded-md border border-cyan-200 flex items-center gap-1">

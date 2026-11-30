@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Printer, X, Download, Mail } from 'lucide-react';
-import { TransitDossier, TransitCheque } from '../types/transit';
+import { TransitDossier, TransitCheque, getPackagingGridLabel, formatPackagingUnitText } from '../types/transit';
 import { formatAmount, formatEuroAmount, formatShortDate, CATEGORY_LABELS, STATUS_CONFIG, DOSSIER_STATUS_CONFIG, CHEQUE_NATURE_LABELS } from '../utils/storage';
 import { GICA_LOGO_BASE64 } from '../data/logoData';
 
@@ -353,19 +353,10 @@ export const DossierPrintModal: React.FC<DossierPrintModalProps> = ({
             </div>
             <div>
               <span className="text-slate-500 block text-[10px] uppercase font-bold">
-                {dossier.containerUnit === 'CAISSE'
-                  ? 'Caisses Déclarées'
-                  : dossier.containerUnit === 'PALETTES'
-                    ? 'Palettes Déclarées'
-                    : 'Conteneurs Déclarés'}
+                {getPackagingGridLabel(dossier.containerUnit)}
               </span>
               <span className="font-mono font-bold text-slate-900">
-                {dossier.containerCount}{' '}
-                {dossier.containerUnit === 'CAISSE'
-                  ? 'caisse(s)'
-                  : dossier.containerUnit === 'PALETTES'
-                    ? 'palette(s)'
-                    : 'conteneur(s)'}
+                {formatPackagingUnitText(dossier.containerCount, dossier.containerUnit, false)}
               </span>
             </div>
             <div>

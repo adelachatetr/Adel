@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { TransitDossier, TransitCheque } from '../types/transit';
+import { TransitDossier, TransitCheque, getPackagingGridLabel, formatPackagingUnitText } from '../types/transit';
 import {
   CATEGORY_LABELS,
   CHEQUE_NATURE_LABELS,
@@ -200,18 +200,8 @@ export function generateDossierRecapPdf(params: {
   y += subtitleLines.length * 4 + 2;
 
   // ==================== DOSSIER INFORMATION GRID ====================
-  const packagingLabel = dossier.containerUnit === 'CAISSE'
-    ? 'Caisses Déclarées'
-    : dossier.containerUnit === 'PALETTES'
-      ? 'Palettes Déclarées'
-      : 'Conteneurs Déclarés';
-  const packagingValue = `${dossier.containerCount} ${
-    dossier.containerUnit === 'CAISSE'
-      ? 'caisse(s)'
-      : dossier.containerUnit === 'PALETTES'
-        ? 'palette(s)'
-        : 'conteneur(s)'
-  }`;
+  const packagingLabel = getPackagingGridLabel(dossier.containerUnit);
+  const packagingValue = formatPackagingUnitText(dossier.containerCount, dossier.containerUnit, false);
 
   const infoItems: Array<{ label: string; value: string; highlight?: boolean }> = [
     { label: 'FACTURE COMMERCIALE N°', value: (dossier.blNumber || '').toUpperCase() || '-' },
