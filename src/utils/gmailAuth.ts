@@ -8,62 +8,248 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+interface GisTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  error?: string;
+  error_description?: string;
+}
+
+interface GisTokenClient {
+  requestAccessToken: (overrideConfig?: { prompt?: string; hint?: string }) => void;
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        oauth2?: {
+          initTokenClient: (config: {
+            client_id: string;
+            scope: string;
+            hint?: string;
+            prompt?: string;
+            callback: (resp: GisTokenResponse) => void;
+            error_callback?: (err: { type?: string; message?: string }) => void;
+          }) => GisTokenClient;
+        };
+      };
+    };
+  }
+}
+
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
 export const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.send'];
 
-const provider = new GoogleAuthProvider();
-GMAIL_SCOPES.forEach(scope => provider.addScope(scope));
-provider.setCustomParameters({
-  prompt: 'select_account'
-});
+function buildGoogleProvider(options?: { forceAccountSelect?: boolean; loginHint?: string }) {
+  const p = new GoogleAuthProvider();
+  GMAIL_SCOPES.forEach(scope => p.addScope(scope));
+  const customParams: Record<string, string> = {};
+  if (options?.forceAccountSelect) {
+    customParams.prompt = 'select_account';
+  }
+  if (options?.loginHint) {
+    customParams.login_hint = options.loginHint;
+  }
+  if (Object.keys(customParams).length > 0) {
+    p.setCustomParameters(customParams);
+  }
+  return p;
+}
 
 // Flag indicating an active sign-in flow
 let isSigningIn = false;
 // In-memory cache ONLY (never persisted to localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
+let tokenExpiresAt = 0;
+
+function setInMemoryToken(token: string | null, expiresInSeconds = 3500) {
+  cachedAccessToken = token;
+  tokenExpiresAt = token ? Date.now() + Math.max(60, expiresInSeconds - 120) * 1000 : 0;
+}
+
+function isTokenFresh(): boolean {
+  return Boolean(cachedAccessToken) && Date.now() < tokenExpiresAt;
+}
+
+async function waitForGisOAuth2(timeoutMs = 3000): Promise<NonNullable<NonNullable<Window['google']>['accounts']>['oauth2'] | null> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const oauth2 = window.google?.accounts?.oauth2;
+    if (oauth2) return oauth2;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  return window.google?.accounts?.oauth2 || null;
+}
+
+async function requestGisAccessToken(options: {
+  prompt: string;
+  hint?: string;
+}): Promise<string> {
+  const clientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId;
+  if (!clientId) {
+    throw new Error('Client OAuth Google manquant dans la configuration.');
+  }
+
+  const oauth2 = await waitForGisOAuth2(options.prompt === '' ? 2500 : 4000);
+  if (!oauth2) {
+    throw new Error('Service Google Identity indisponible.');
+  }
+
+  return new Promise<string>((resolve, reject) => {
+    let settled = false;
+    const timeout = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Délai d\'autorisation Google dépassé.'));
+      }
+    }, options.prompt === '' ? 6000 : 60000);
+
+    try {
+      const client = oauth2.initTokenClient({
+        client_id: clientId,
+        scope: GMAIL_SCOPES.join(' '),
+        hint: options.hint,
+        prompt: options.prompt,
+        callback: (resp: GisTokenResponse) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          if (resp.error || !resp.access_token) {
+            reject(new Error(resp.error_description || resp.error || 'Autorisation Gmail refusée.'));
+            return;
+          }
+          setInMemoryToken(resp.access_token, Number(resp.expires_in) || 3500);
+          resolve(resp.access_token);
+        },
+        error_callback: (err) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          reject(new Error(err?.message || err?.type || 'Popup Google bloquée ou fermée.'));
+        }
+      });
+
+      client.requestAccessToken({
+        prompt: options.prompt,
+        ...(options.hint ? { hint: options.hint } : {})
+      });
+    } catch (err) {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timeout);
+        reject(err);
+      }
+    }
+  });
+}
+
+export async function trySilentGmailTokenRefresh(emailHint?: string): Promise<string | null> {
+  if (isTokenFresh() && cachedAccessToken) {
+    return cachedAccessToken;
+  }
+  try {
+    const token = await requestGisAccessToken({
+      prompt: '',
+      hint: emailHint || auth.currentUser?.email || undefined
+    });
+    return token;
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureValidGmailToken(): Promise<string | null> {
+  if (isTokenFresh() && cachedAccessToken) {
+    return cachedAccessToken;
+  }
+  if (auth.currentUser) {
+    return trySilentGmailTokenRefresh(auth.currentUser.email || undefined);
+  }
+  return null;
+}
 
 export const initGmailAuth = (
-  onAuthSuccess?: (user: User, token: string) => void,
-  onAuthFailure?: () => void
+  onAuthState: (state: { user: User | null; token: string | null; isRefreshing: boolean }) => void
 ) => {
-  return onAuthStateChanged(auth, (user: User | null) => {
+  return onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
-      if (cachedAccessToken) {
-        if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
+      if (isTokenFresh() && cachedAccessToken) {
+        onAuthState({ user, token: cachedAccessToken, isRefreshing: false });
       } else if (!isSigningIn) {
-        cachedAccessToken = null;
-        if (onAuthFailure) onAuthFailure();
+        onAuthState({ user, token: null, isRefreshing: true });
+        const silentToken = await trySilentGmailTokenRefresh(user.email || undefined);
+        onAuthState({ user, token: silentToken, isRefreshing: false });
       }
     } else {
-      cachedAccessToken = null;
-      if (onAuthFailure) onAuthFailure();
+      setInMemoryToken(null);
+      onAuthState({ user: null, token: null, isRefreshing: false });
     }
   });
 };
 
-export const googleSignInForGmail = async (): Promise<{ user: User; accessToken: string }> => {
+export const googleSignInForGmail = async (options?: {
+  forceAccountSelect?: boolean;
+}): Promise<{ user: User | null; accessToken: string }> => {
   try {
     isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Impossible d\'obtenir le jeton d\'autorisation Gmail.');
+    const currentEmail = !options?.forceAccountSelect ? auth.currentUser?.email || undefined : undefined;
+    const provider = buildGoogleProvider({
+      forceAccountSelect: options?.forceAccountSelect,
+      loginHint: currentEmail
+    });
+
+    try {
+      const result = await signInWithPopup(auth, provider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        setInMemoryToken(credential.accessToken, 3500);
+        return { user: result.user, accessToken: credential.accessToken };
+      }
+      // Fallback to GIS token request if Firebase didn't return OAuth access token directly
+      const gisToken = await requestGisAccessToken({
+        prompt: options?.forceAccountSelect ? 'select_account' : '',
+        hint: result.user.email || currentEmail
+      });
+      return { user: result.user, accessToken: gisToken };
+    } catch (firebaseErr: any) {
+      const code = firebaseErr?.code || '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        throw new Error('La fenêtre de connexion Google a été bloquée par votre navigateur. Veuillez autoriser les pop-ups pour ce site puis réessayer.');
+      }
+      if (code === 'auth/popup-closed-by-user') {
+        throw new Error('Connexion Google annulée (fenêtre fermée).');
+      }
+      // Fallback to direct Google Identity Services popup if Firebase Auth popup hits iframe/domain issues
+      if (
+        code === 'auth/unauthorized-domain' ||
+        code === 'auth/operation-not-supported-in-iframe' ||
+        code === 'auth/internal-error'
+      ) {
+        const gisToken = await requestGisAccessToken({
+          prompt: options?.forceAccountSelect ? 'select_account' : 'consent',
+          hint: currentEmail
+        });
+        return { user: auth.currentUser, accessToken: gisToken };
+      }
+      throw firebaseErr;
     }
-    cachedAccessToken = credential.accessToken;
-    return { user: result.user, accessToken: cachedAccessToken };
   } finally {
     isSigningIn = false;
   }
 };
 
-export const getGmailAccessToken = (): string | null => cachedAccessToken;
+export const getGmailAccessToken = (): string | null => (isTokenFresh() ? cachedAccessToken : null);
 
 export const getCurrentGmailUser = (): User | null => auth.currentUser;
 
 export const signOutGmail = async (): Promise<void> => {
-  cachedAccessToken = null;
+  setInMemoryToken(null);
   await auth.signOut();
 };
 
@@ -167,7 +353,7 @@ export async function sendDossierPdfViaGmail(params: SendDossierPdfEmailParams):
   });
 
   if (response.status === 401 || response.status === 403) {
-    cachedAccessToken = null;
+    setInMemoryToken(null);
     throw new Error('Votre session Google Gmail a expiré ou les autorisations d\'envoi sont manquantes. Veuillez vous reconnecter avec Google.');
   }
 

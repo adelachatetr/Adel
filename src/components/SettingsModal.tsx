@@ -95,11 +95,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   }, [isOpen, activeTab, settings]);
 
-  const handleConnectGmail = async () => {
+  const handleConnectGmail = async (forceAccountSelect = false) => {
     setGmailAuthError(null);
     setIsGmailLoggingIn(true);
     try {
-      const { user, accessToken } = await googleSignInForGmail();
+      const { user, accessToken } = await googleSignInForGmail({ forceAccountSelect });
       onGmailAuthUpdated?.(user, accessToken);
     } catch (err: any) {
       setGmailAuthError(err?.message || 'Erreur lors de la connexion Google.');
@@ -564,7 +564,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={handleConnectGmail}
+                    onClick={() => handleConnectGmail(false)}
                     disabled={isGmailLoggingIn}
                     className="gsi-material-button inline-flex items-center justify-center bg-white hover:bg-slate-50 border border-[#747775] text-[#1f1f1f] rounded-full px-4 h-9 shadow-xs transition-all cursor-pointer disabled:opacity-60"
                   >

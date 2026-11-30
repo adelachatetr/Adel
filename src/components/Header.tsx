@@ -16,10 +16,13 @@ import {
   LogOut,
   ChevronDown,
   ShieldCheck,
-  Database
+  Database,
+  Mail
 } from 'lucide-react';
+import { User as FirebaseUser } from 'firebase/auth';
 import { GICA_LOGO_BASE64 } from '../data/logoData';
 import { UserAccount, ROLE_CONFIG } from '../types/auth';
+import { googleSignInForGmail } from '../utils/gmailAuth';
 
 interface HeaderProps {
   activeTab: 'dashboard' | 'cheques' | 'cautions' | 'dossiers' | 'bordereaux';
@@ -42,6 +45,11 @@ interface HeaderProps {
   syncStatus?: 'SYNCED' | 'SYNCING' | 'ERROR';
   lastSyncTime?: string;
   onForceSync?: () => void;
+  gmailUser?: FirebaseUser | null;
+  gmailToken?: string | null;
+  isGmailRefreshing?: boolean;
+  onGmailAuthUpdated?: (user: FirebaseUser | null, token: string | null) => void;
+  onGmailNotice?: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -64,10 +72,29 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
   syncStatus = 'SYNCED',
   lastSyncTime,
-  onForceSync
+  onForceSync,
+  gmailUser,
+  gmailToken,
+  isGmailRefreshing = false,
+  onGmailAuthUpdated,
+  onGmailNotice
 }) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isConnectingGmail, setIsConnectingGmail] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+
+  const handleHeaderGoogleSignIn = async () => {
+    setIsConnectingGmail(true);
+    try {
+      const { user, accessToken } = await googleSignInForGmail();
+      onGmailAuthUpdated?.(user, accessToken);
+      onGmailNotice?.('success', `Compte Google connecté : ${user?.email || 'Gmail prêt pour vos envois'}`);
+    } catch (err: any) {
+      onGmailNotice?.('error', err?.message || 'Impossible de connecter le compte Google.');
+    } finally {
+      setIsConnectingGmail(false);
+    }
+  };
 
   const roleCfg = ROLE_CONFIG[currentUser.role];
   const canManageUsers = currentUser.role === 'ADMIN' || currentUser.role === 'CHEF_TRANSIT';
@@ -211,6 +238,43 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <Settings className="h-4 w-4" />
               </button>
+
+              {gmailToken ? (
+                <button
+                  type="button"
+                  onClick={onOpenSettingsModal}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-bold transition-colors shadow-2xs cursor-pointer"
+                  title={`Gmail connecté (${gmailUser?.email || 'Autorisé'}) — Envoi des fiches PDF prêt`}
+                >
+                  <Mail className="h-3.5 w-3.5 text-emerald-700" />
+                  <span className="hidden xl:inline max-w-[140px] truncate">{gmailUser?.email || 'Gmail prêt'}</span>
+                  <span className="xl:hidden">Gmail</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleHeaderGoogleSignIn}
+                  disabled={isConnectingGmail || isGmailRefreshing}
+                  className="gsi-material-button inline-flex items-center justify-center bg-white hover:bg-slate-50 border border-[#747775] text-[#1f1f1f] rounded-full px-3 h-8 shadow-2xs transition-all cursor-pointer disabled:opacity-60"
+                  title="Connecter votre compte Google une seule fois pour envoyer les fiches PDF par Gmail"
+                >
+                  <div className="gsi-material-button-state" />
+                  <div className="gsi-material-button-content-wrapper flex items-center gap-1.5">
+                    <div className="gsi-material-button-icon w-3.5 h-3.5 shrink-0">
+                      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" className="w-full h-full block">
+                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                        <path fill="none" d="M0 0h48v48H0z" />
+                      </svg>
+                    </div>
+                    <span className="gsi-material-button-contents font-semibold text-[11px] whitespace-nowrap">
+                      {isConnectingGmail || isGmailRefreshing ? 'Gmail...' : 'Sign in with Google'}
+                    </span>
+                  </div>
+                </button>
+              )}
             </div>
 
             {/* User Profile & Password Menu Pill */}

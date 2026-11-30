@@ -73,6 +73,7 @@ export default function App() {
   // In-memory Google Gmail OAuth state (never persisted in localStorage)
   const [gmailUser, setGmailUser] = useState<FirebaseUser | null>(null);
   const [gmailToken, setGmailToken] = useState<string | null>(null);
+  const [isGmailRefreshing, setIsGmailRefreshing] = useState(false);
 
   const [isBordereauModalOpen, setIsBordereauModalOpen] = useState(false);
   const [preSelectedForBordereau, setPreSelectedForBordereau] = useState<TransitCheque[]>([]);
@@ -301,16 +302,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = initGmailAuth(
-      (user, token) => {
-        setGmailUser(user);
-        setGmailToken(token);
-      },
-      () => {
-        setGmailUser(null);
-        setGmailToken(null);
-      }
-    );
+    const unsubscribe = initGmailAuth(({ user, token, isRefreshing }) => {
+      setGmailUser(user);
+      setGmailToken(token);
+      setIsGmailRefreshing(isRefreshing);
+    });
     return () => unsubscribe();
   }, []);
 
@@ -830,6 +826,14 @@ export default function App() {
         syncStatus={syncStatus}
         lastSyncTime={lastSyncTime}
         onForceSync={() => triggerSync(true)}
+        gmailUser={gmailUser}
+        gmailToken={gmailToken}
+        isGmailRefreshing={isGmailRefreshing}
+        onGmailAuthUpdated={(user, token) => {
+          setGmailUser(user);
+          setGmailToken(token);
+        }}
+        onGmailNotice={showSyncToast}
       />
 
       {/* Main Workspace Body */}
