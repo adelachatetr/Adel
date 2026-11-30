@@ -241,6 +241,54 @@ export function saveAppSettings(settings: AppSettings): void {
   }
 }
 
+const ORPHAN_CLEANUP_KEY = 'transit_orphan_cheques_cleaned_v1';
+
+export function hasOrphanChequesCleanupRun(): boolean {
+  try {
+    return localStorage.getItem(ORPHAN_CLEANUP_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markOrphanChequesCleanupDone(): void {
+  try {
+    localStorage.setItem(ORPHAN_CLEANUP_KEY, '1');
+  } catch {}
+}
+
+export function findLinkedChequesForDossier(
+  targetDossier: TransitDossier,
+  remainingDossiers: TransitDossier[],
+  cheques: TransitCheque[]
+): TransitCheque[] {
+  const norm = (v?: string) => (v || '').trim().toLowerCase();
+  const targetNum = norm(targetDossier.dossierNumber);
+  if (!targetNum) return [];
+  const targetClient = norm(targetDossier.clientName);
+  const hasSameDossierNumber = remainingDossiers.some(d => norm(d.dossierNumber) === targetNum);
+
+  return cheques.filter(c => {
+    if (norm(c.dossierNumber) !== targetNum) return false;
+    if (hasSameDossierNumber && targetClient) {
+      return norm(c.clientName) === targetClient;
+    }
+    return true;
+  });
+}
+
+export function findOrphanChequesWithoutDossier(
+  cheques: TransitCheque[],
+  dossiers: TransitDossier[]
+): TransitCheque[] {
+  const norm = (v?: string) => (v || '').trim().toLowerCase();
+  const activeDossierNums = new Set(dossiers.map(d => norm(d.dossierNumber)).filter(Boolean));
+  return cheques.filter(c => {
+    const num = norm(c.dossierNumber);
+    return !num || !activeDossierNums.has(num);
+  });
+}
+
 export function resetAllDataToDemo(): { cheques: TransitCheque[]; dossiers: TransitDossier[] } {
   localStorage.removeItem(DELETED_DOSSIERS_STORAGE_KEY);
   localStorage.removeItem(DELETED_CHEQUES_STORAGE_KEY);
@@ -252,19 +300,41 @@ export function resetAllDataToDemo(): { cheques: TransitCheque[]; dossiers: Tran
 
 // Format number with non-breaking spaces as thousand separators and before currency to prevent wrapping
 export function formatAmount(amount: number, currency: string = 'DA'): string {
+  const numeric = typeof amount === 'number' ? amount : Number(amount);
+  const safeAmount = Number.isFinite(numeric) ? numeric : 0;
   const formatted = new Intl.NumberFormat('fr-FR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(amount).replace(/\s/g, '\u00A0');
+  }).format(safeAmount).replace(/\s/g, '\u00A0');
   return `${formatted}\u00A0${currency}`;
 }
 
 export function formatEuroAmount(amount: number): string {
+  const numeric = typeof amount === 'number' ? amount : Number(amount);
+  const safeAmount = Number.isFinite(numeric) ? numeric : 0;
   const formatted = new Intl.NumberFormat('fr-FR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(amount).replace(/\s/g, '\u00A0');
+  }).format(safeAmount).replace(/\s/g, '\u00A0');
   return `${formatted}\u00A0€`;
+}
+
+export function parseDecimalInput(raw: string): number {
+  const cleaned = raw.replace(/[\s\u00A0\u202F]/g, '').replace(',', '.');
+  if (!cleaned) return NaN;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : NaN;
+}
+
+export function formatDecimalInput(amount: number): string {
+  const numeric = typeof amount === 'number' ? amount : Number(amount);
+  const safeAmount = Number.isFinite(numeric) ? numeric : 0;
+  return new Intl.NumberFormat('fr-FR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+    .format(safeAmount)
+    .replace(/[\u00A0\u202F]/g, ' ');
 }
 
 export function formatShortDate(dateStr?: string): string {
@@ -623,7 +693,7 @@ export function exportChequesToCSV(cheques: TransitCheque[]): void {
     `"${c.dossierNumber || ''}"`,
     `"${(c.clientName || '').replace(/"/g, '""')}"`,
     `"${(c.beneficiary || '').replace(/"/g, '""')}"`,
-    c.amount,
+    `"${(Number.isFinite(Number(c.amount)) ? Number(c.amount) : 0).toFixed(2).replace('.', ',')}"`,
     `"${c.currency}"`,
     `"${(c.bankName || '').replace(/"/g, '""')}"`,
     `"${c.dateDemandeCheque || ''}"`,
@@ -850,11 +920,18 @@ export async function saveServerDossier(dossier: TransitDossier, actor?: string)
 export async function deleteServerDossier(
   dossierId: string, 
   actor?: string, 
-  remainingDossiers?: TransitDossier[]
+  remainingDossiers?: TransitDossier[],
+  remainingCheques?: TransitCheque[],
+  deletedLinkedChequeIds?: string[]
 ): Promise<{ success: boolean; version?: number; dossiers?: TransitDossier[] }> {
   try {
-    // 1. Mark in permanent client tombstone immediately
+    // 1. Mark in permanent client tombstones immediately
     saveDeletedDossierId(dossierId);
+    if (Array.isArray(deletedLinkedChequeIds)) {
+      deletedLinkedChequeIds.forEach(cId => saveDeletedChequeId(cId));
+    }
+
+    const currentDeletedCheques = loadDeletedChequeIds();
 
     // 2. Send DELETE and POST /api/dossiers/delete
     const url = getApiUrl(`/api/dossiers/${encodeURIComponent(dossierId)}?actor=${encodeURIComponent(actor || '')}`);
@@ -864,7 +941,12 @@ export async function deleteServerDossier(
         'Content-Type': 'application/json',
         'X-Action-Path': `/api/dossiers/${encodeURIComponent(dossierId)}`
       },
-      body: JSON.stringify({ id: dossierId, actor, deletedDossierIds: loadDeletedDossierIds() })
+      body: JSON.stringify({
+        id: dossierId,
+        actor,
+        deletedDossierIds: loadDeletedDossierIds(),
+        deletedChequeIds: currentDeletedCheques
+      })
     }).catch(() => null);
 
     // Also call POST /api/dossiers/delete for maximum compatibility
@@ -874,7 +956,12 @@ export async function deleteServerDossier(
         'Content-Type': 'application/json',
         'X-Action-Path': '/api/dossiers/delete'
       },
-      body: JSON.stringify({ id: dossierId, actor, deletedDossierIds: loadDeletedDossierIds() })
+      body: JSON.stringify({
+        id: dossierId,
+        actor,
+        deletedDossierIds: loadDeletedDossierIds(),
+        deletedChequeIds: currentDeletedCheques
+      })
     }).catch(() => null);
 
     // 3. Await state sync to guarantee persistence across cold starts
@@ -882,7 +969,9 @@ export async function deleteServerDossier(
     if (Array.isArray(remainingDossiers)) {
       syncRes = await pushServerDatabase({
         dossiers: remainingDossiers,
+        ...(Array.isArray(remainingCheques) ? { cheques: remainingCheques } : {}),
         deletedDossierIds: loadDeletedDossierIds(),
+        deletedChequeIds: currentDeletedCheques,
         actor
       });
     }

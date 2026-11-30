@@ -17,15 +17,17 @@ import {
   X,
   AlertTriangle
 } from 'lucide-react';
-import { TransitCheque, ChequeStatus, ChequeCategory, ChequeNature } from '../types/transit';
-import { formatAmount, formatShortDate, STATUS_CONFIG, CATEGORY_LABELS, CHEQUE_NATURE_LABELS, CATEGORY_EXPENSE_NATURES, normalizeExpenseNature } from '../utils/storage';
+import { TransitCheque, TransitDossier, ChequeStatus, ChequeCategory, ChequeNature } from '../types/transit';
+import { formatAmount, formatShortDate, STATUS_CONFIG, CATEGORY_LABELS, CHEQUE_NATURE_LABELS, CATEGORY_EXPENSE_NATURES, normalizeExpenseNature, findOrphanChequesWithoutDossier } from '../utils/storage';
 
 interface ChequesTableViewProps {
   cheques: TransitCheque[];
+  dossiers?: TransitDossier[];
   onOpenNewCheque: () => void;
   onOpenChequeDetail: (cheque: TransitCheque) => void;
   onEditCheque: (cheque: TransitCheque) => void;
   onDeleteCheque: (id: string) => void;
+  onCleanupOrphanCheques?: (orphanIds: string[]) => void;
   onUpdateStatus: (id: string, newStatus: ChequeStatus, comment?: string) => void;
   onGenerateBordereauForSelection: (selectedCheques: TransitCheque[]) => void;
   onFilteredChequesChange?: (filtered: TransitCheque[], hasFilters: boolean) => void;
@@ -35,10 +37,12 @@ interface ChequesTableViewProps {
 
 export const ChequesTableView: React.FC<ChequesTableViewProps> = ({
   cheques,
+  dossiers,
   onOpenNewCheque,
   onOpenChequeDetail,
   onEditCheque,
   onDeleteCheque,
+  onCleanupOrphanCheques,
   onUpdateStatus,
   onGenerateBordereauForSelection,
   onFilteredChequesChange,
@@ -616,6 +620,31 @@ export const ChequesTableView: React.FC<ChequesTableViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Orphan cheques from already-deleted dossiers warning banner */}
+      {(() => {
+        if (!dossiers || !onCleanupOrphanCheques) return null;
+        const orphans = findOrphanChequesWithoutDossier(cheques, dossiers);
+        if (orphans.length === 0) return null;
+        return (
+          <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs">
+            <div className="flex items-center gap-2 text-rose-900 font-semibold">
+              <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+              <span>
+                <strong>{orphans.length}</strong> chèque(s) appartiennent à des dossiers supprimés ou inexistants.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onCleanupOrphanCheques(orphans.map(o => o.id))}
+              className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Supprimer les {orphans.length} chèque(s) orphelin(s)</span>
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Summary count and total */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-600 font-medium">

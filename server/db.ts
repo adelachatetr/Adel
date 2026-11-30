@@ -273,10 +273,41 @@ class DatabaseManager {
 
   public deleteDossier(dossierId: string, actor?: string): DatabaseState {
     const deletedDossierIds = Array.from(new Set([...(this.state.deletedDossierIds || []), dossierId]));
+    const targetDossier = this.state.dossiers.find(d => d.id === dossierId);
+    const remainingDossiers = this.state.dossiers.filter(d => d.id !== dossierId);
+
+    const norm = (v?: string) => (v || '').trim().toLowerCase();
+    let remainingCheques = this.state.cheques;
+    let newlyDeletedChequeIds: string[] = [];
+
+    if (targetDossier) {
+      const targetNum = norm(targetDossier.dossierNumber);
+      const targetClient = norm(targetDossier.clientName);
+      const hasSameDossierNumber = remainingDossiers.some(d => norm(d.dossierNumber) === targetNum);
+
+      const isLinkedCheque = (c: any) => {
+        if (!targetNum || norm(c.dossierNumber) !== targetNum) return false;
+        if (hasSameDossierNumber && targetClient) {
+          return norm(c.clientName) === targetClient;
+        }
+        return true;
+      };
+
+      newlyDeletedChequeIds = this.state.cheques.filter(isLinkedCheque).map(c => c.id);
+      if (newlyDeletedChequeIds.length > 0) {
+        const linkedSet = new Set(newlyDeletedChequeIds);
+        remainingCheques = this.state.cheques.filter(c => !linkedSet.has(c.id));
+      }
+    }
+
+    const deletedChequeIds = Array.from(new Set([...(this.state.deletedChequeIds || []), ...newlyDeletedChequeIds]));
+
     this.state = {
       ...this.state,
-      dossiers: this.state.dossiers.filter(d => d.id !== dossierId),
+      dossiers: remainingDossiers,
+      cheques: remainingCheques,
       deletedDossierIds,
+      deletedChequeIds,
       version: (this.state.version || 0) + 1,
       lastModified: new Date().toISOString(),
       auditLogs: [
@@ -284,7 +315,7 @@ class DatabaseManager {
           timestamp: new Date().toISOString(),
           action: 'SUPPRESSION_DOSSIER',
           user: actor || 'Système',
-          details: `ID Dossier: ${dossierId}`
+          details: `ID Dossier: ${dossierId}${newlyDeletedChequeIds.length > 0 ? ` (${newlyDeletedChequeIds.length} chèque(s) lié(s) supprimé(s))` : ''}`
         },
         ...(this.state.auditLogs || []).slice(0, 99)
       ]

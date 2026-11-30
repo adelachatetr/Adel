@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Check, Container, FileText, AlertCircle } from 'lucide-react';
 import { TransitCheque, TransitDossier, ChequeDirection, ChequeCategory, ChequeStatus, ChequeNature } from '../types/transit';
 import { SHIPPING_LINES, TRANSIT_AGENTS } from '../data/mockTransitData';
-import { CATEGORY_EXPENSE_NATURES, normalizeExpenseNature } from '../utils/storage';
+import { CATEGORY_EXPENSE_NATURES, normalizeExpenseNature, parseDecimalInput, formatDecimalInput } from '../utils/storage';
 
 interface ChequeFormModalProps {
   isOpen: boolean;
@@ -68,8 +68,8 @@ export const ChequeFormModal: React.FC<ChequeFormModalProps> = ({
       );
       setAmount(
         nature === 'A_BLANC' && (editingCheque.amount === 0 || !editingCheque.amount)
-          ? '0.00'
-          : editingCheque.amount.toString()
+          ? '0,00'
+          : formatDecimalInput(editingCheque.amount || 0)
       );
       setCurrency(editingCheque.currency || defaultCurrency);
       setDossierNumber(editingCheque.dossierNumber);
@@ -174,8 +174,8 @@ export const ChequeFormModal: React.FC<ChequeFormModalProps> = ({
     setChequeNature(nature);
     setFormError(null);
     if (nature === 'A_BLANC') {
-      setAmount('0.00');
-    } else if (amount === '0.00' || amount === '0') {
+      setAmount('0,00');
+    } else if (amount === '0,00' || amount === '0.00' || amount === '0') {
       setAmount('');
     }
   };
@@ -184,18 +184,17 @@ export const ChequeFormModal: React.FC<ChequeFormModalProps> = ({
     e.preventDefault();
     setFormError(null);
 
-    const normalizedRaw = amount.trim().replace(',', '.');
-    const parsedAmount = normalizedRaw === ''
+    const parsedAmount = amount.trim() === ''
       ? (chequeNature === 'A_BLANC' ? 0 : NaN)
-      : parseFloat(normalizedRaw);
+      : parseDecimalInput(amount);
 
     if (chequeNature === 'A_BLANC') {
       if (isNaN(parsedAmount) || parsedAmount < 0) {
-        setFormError('Pour un chèque à blanc, le montant doit être 0.00 DA ou un montant positif.');
+        setFormError('Pour un chèque à blanc, le montant doit être 0,00 DA ou un montant positif.');
         return;
       }
     } else if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      setFormError('Veuillez saisir un montant valide supérieur à 0 DA.');
+      setFormError('Veuillez saisir un montant valide supérieur à 0,00 DA.');
       return;
     }
 
@@ -316,21 +315,33 @@ export const ChequeFormModal: React.FC<ChequeFormModalProps> = ({
                 </label>
                 {chequeNature === 'A_BLANC' && (
                   <span className="text-[10px] bg-red-100 text-red-800 font-bold px-2 py-0.5 rounded border border-red-300 whitespace-nowrap">
-                    Chèque à Blanc · 0.00
+                    Chèque à Blanc · 0,00
                   </span>
                 )}
               </div>
               <div className="flex gap-2">
                 <input
-                  type="number"
-                  step="any"
-                  min={chequeNature === 'A_BLANC' ? '0' : '0.01'}
+                  type="text"
+                  inputMode="decimal"
                   required={chequeNature !== 'A_BLANC'}
-                  placeholder="0.00"
+                  placeholder="0,00"
                   value={amount}
                   onChange={e => {
-                    setAmount(e.target.value);
+                    const sanitized = e.target.value.replace(/[^0-9.,\s]/g, '');
+                    setAmount(sanitized);
                     if (formError) setFormError(null);
+                  }}
+                  onFocus={() => {
+                    if (amount.trim()) {
+                      setAmount(amount.replace(/[\s\u00A0\u202F]/g, ''));
+                    }
+                  }}
+                  onBlur={() => {
+                    if (amount.trim() === '') return;
+                    const parsed = parseDecimalInput(amount);
+                    if (Number.isFinite(parsed) && parsed >= 0) {
+                      setAmount(formatDecimalInput(parsed));
+                    }
                   }}
                   className={`flex-1 min-w-0 border rounded-xl p-2.5 font-mono font-bold text-sm focus:outline-none ${
                     chequeNature === 'A_BLANC'
@@ -346,7 +357,7 @@ export const ChequeFormModal: React.FC<ChequeFormModalProps> = ({
                 <p className="text-[11px] text-red-700 font-medium mt-1">
                   {editingCheque
                     ? 'Saisissez le montant définitif ci-dessus dès réception des factures.'
-                    : 'Le montant reste à 0.00 à l\'émission. Modifiez ce chèque dès réception des factures.'}
+                    : 'Le montant reste à 0,00 DA à l\'émission. Modifiez ce chèque dès réception des factures.'}
                 </p>
               )}
             </div>

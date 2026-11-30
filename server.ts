@@ -162,7 +162,7 @@ async function startServer() {
     try {
       const { actor } = req.query;
       const state = db.deleteDossier(req.params.id, actor as string);
-      res.json({ success: true, version: state.version, dossiers: state.dossiers });
+      res.json({ success: true, version: state.version, dossiers: state.dossiers, cheques: state.cheques });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e?.message });
     }
@@ -172,7 +172,7 @@ async function startServer() {
     try {
       const { id, actor } = req.body || {};
       const state = db.deleteDossier(id, actor as string);
-      res.json({ success: true, version: state.version, dossiers: state.dossiers });
+      res.json({ success: true, version: state.version, dossiers: state.dossiers, cheques: state.cheques });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e?.message });
     }

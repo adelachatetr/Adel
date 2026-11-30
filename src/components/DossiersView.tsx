@@ -740,7 +740,26 @@ export const DossiersView: React.FC<DossiersViewProps> = ({
               </button>
             </div>
             <p className="text-xs text-slate-700 leading-relaxed">
-              Êtes-vous sûr de vouloir supprimer définitivement le dossier <strong>{dossierPendingDelete.dossierNumber}</strong> (BC: <span className="font-mono font-bold">{dossierPendingDelete.clientName}</span>) ? Cette action est irréversible.
+              Êtes-vous sûr de vouloir supprimer définitivement le dossier <strong>{dossierPendingDelete.dossierNumber}</strong> (BC: <span className="font-mono font-bold">{dossierPendingDelete.clientName}</span>) ?{' '}
+              {(() => {
+                const norm = (v?: string) => (v || '').trim().toLowerCase();
+                const remaining = dossiers.filter(d => d.id !== dossierPendingDelete.id);
+                const hasSame = remaining.some(d => norm(d.dossierNumber) === norm(dossierPendingDelete.dossierNumber));
+                const linkedCount = cheques.filter(c => {
+                  if (norm(c.dossierNumber) !== norm(dossierPendingDelete.dossierNumber)) return false;
+                  if (hasSame && norm(dossierPendingDelete.clientName)) {
+                    return norm(c.clientName) === norm(dossierPendingDelete.clientName);
+                  }
+                  return true;
+                }).length;
+                return linkedCount > 0 ? (
+                  <span className="font-semibold text-rose-700">
+                    Les {linkedCount} chèque(s) lié(s) à ce dossier seront également supprimés définitivement.
+                  </span>
+                ) : (
+                  'Cette action est irréversible.'
+                );
+              })()}
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

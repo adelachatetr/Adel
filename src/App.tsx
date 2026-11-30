@@ -43,7 +43,11 @@ import {
   saveDeletedChequeId,
   hasLocalDossiersSaved,
   hasLocalChequesSaved,
-  mergeServerAndLocalRecords
+  mergeServerAndLocalRecords,
+  findLinkedChequesForDossier,
+  findOrphanChequesWithoutDossier,
+  hasOrphanChequesCleanupRun,
+  markOrphanChequesCleanupDone
 } from './utils/storage';
 
 export default function App() {
@@ -140,7 +144,22 @@ export default function App() {
         });
 
         const mergedDossiers = dossierMerge.merged;
-        const mergedCheques = chequeMerge.merged;
+        let mergedCheques = chequeMerge.merged;
+        let allDeletedChequeIds = Array.from(new Set([...localDeletedChequeIds, ...serverDeletedChequeIds]));
+        let orphanCleanedNow = false;
+
+        // One-time automatic cleanup of orphan cheques left behind by dossiers deleted prior to cascade-delete
+        if (!hasOrphanChequesCleanupRun()) {
+          const orphanCheques = findOrphanChequesWithoutDossier(mergedCheques, mergedDossiers);
+          if (orphanCheques.length > 0) {
+            const orphanSet = new Set(orphanCheques.map(c => c.id));
+            orphanCheques.forEach(c => saveDeletedChequeId(c.id));
+            allDeletedChequeIds = Array.from(new Set([...allDeletedChequeIds, ...orphanCheques.map(c => c.id)]));
+            mergedCheques = mergedCheques.filter(c => !orphanSet.has(c.id));
+            orphanCleanedNow = true;
+          }
+          markOrphanChequesCleanupDone();
+        }
 
         setDossiers(mergedDossiers);
         setCheques(mergedCheques);
@@ -149,6 +168,7 @@ export default function App() {
 
         // If local browser holds newer/unsaved records (e.g. after a Vercel redeploy) or local deletions, re-sync up to the server
         if (
+          orphanCleanedNow ||
           dossierMerge.localNeedsPush ||
           chequeMerge.localNeedsPush ||
           rawServerDossiers.length !== mergedDossiers.length ||
@@ -158,7 +178,7 @@ export default function App() {
             dossiers: mergedDossiers,
             cheques: mergedCheques,
             deletedDossierIds: Array.from(new Set([...localDeletedDossierIds, ...serverDeletedDossierIds])),
-            deletedChequeIds: Array.from(new Set([...localDeletedChequeIds, ...serverDeletedChequeIds])),
+            deletedChequeIds: allDeletedChequeIds,
             actor: session?.user?.fullName || 'Transit SCHB'
           }).then(res => {
             if (res && res.version) {
@@ -363,7 +383,7 @@ export default function App() {
             action: 'Création et enregistrement du chèque',
             actor: session ? `${session.user.fullName} (${session.user.role})` : 'Caisse Service Transit',
             comment: initialNature === 'A_BLANC' && initialAmount === 0
-              ? 'Chèque à blanc émis à 0.00 DA (montant à saisir après réception des factures)'
+              ? 'Chèque à blanc émis à 0,00 DA (montant à saisir après réception des factures)'
               : undefined
           }
         ]
@@ -594,17 +614,60 @@ export default function App() {
   };
 
   const handleDeleteDossier = (dossierId: string) => {
+    const targetDossier = dossiers.find(d => d.id === dossierId);
+    const updatedDossiers = dossiers.filter(d => d.id !== dossierId);
+    const linkedCheques = targetDossier
+      ? findLinkedChequesForDossier(targetDossier, updatedDossiers, cheques)
+      : [];
+    const linkedChequeIds = linkedCheques.map(c => c.id);
+    const linkedSet = new Set(linkedChequeIds);
+    const updatedCheques = cheques.filter(c => !linkedSet.has(c.id));
+
     saveDeletedDossierId(dossierId);
-    setDossiers(prev => {
-      const updated = prev.filter(d => d.id !== dossierId);
-      saveStoredDossiers(updated);
-      deleteServerDossier(dossierId, session?.user?.fullName || 'Transit SCHB', updated).then(res => {
-        if (res && res.version) {
-          serverVersionRef.current = res.version;
-          setServerVersion(res.version);
-        }
-      });
-      return updated;
+    linkedChequeIds.forEach(cId => saveDeletedChequeId(cId));
+
+    setDossiers(updatedDossiers);
+    saveStoredDossiers(updatedDossiers);
+    setCheques(updatedCheques);
+    saveStoredCheques(updatedCheques);
+
+    if (selectedChequeDetail && linkedSet.has(selectedChequeDetail.id)) {
+      setSelectedChequeDetail(null);
+    }
+
+    deleteServerDossier(
+      dossierId,
+      session?.user?.fullName || 'Transit SCHB',
+      updatedDossiers,
+      updatedCheques,
+      linkedChequeIds
+    ).then(res => {
+      if (res && res.version) {
+        serverVersionRef.current = res.version;
+        setServerVersion(res.version);
+      }
+    });
+  };
+
+  const handleCleanupOrphanCheques = (orphanIds: string[]) => {
+    if (orphanIds.length === 0) return;
+    const orphanSet = new Set(orphanIds);
+    orphanIds.forEach(id => saveDeletedChequeId(id));
+    const updatedCheques = cheques.filter(c => !orphanSet.has(c.id));
+    setCheques(updatedCheques);
+    saveStoredCheques(updatedCheques);
+    if (selectedChequeDetail && orphanSet.has(selectedChequeDetail.id)) {
+      setSelectedChequeDetail(null);
+    }
+    pushServerDatabase({
+      cheques: updatedCheques,
+      deletedChequeIds: loadDeletedChequeIds(),
+      actor: session?.user?.fullName || 'Transit SCHB'
+    }).then(res => {
+      if (res && res.version) {
+        serverVersionRef.current = res.version;
+        setServerVersion(res.version);
+      }
     });
   };
 
@@ -759,6 +822,7 @@ export default function App() {
         {activeTab === 'cheques' && (
           <ChequesTableView
             cheques={cheques}
+            dossiers={dossiers}
             onOpenNewCheque={() => {
               setEditingCheque(null);
               setPrefillDossier(undefined);
@@ -770,6 +834,7 @@ export default function App() {
               setIsChequeFormOpen(true);
             }}
             onDeleteCheque={handleDeleteCheque}
+            onCleanupOrphanCheques={handleCleanupOrphanCheques}
             onUpdateStatus={handleUpdateStatus}
             onGenerateBordereauForSelection={selected => {
               setPreSelectedForBordereau(selected);

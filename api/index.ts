@@ -393,11 +393,39 @@ export default async function handler(req: any, res: any) {
       if (method === 'DELETE' || url.includes('/delete') || body?.action === 'DELETE') {
         const id = req.query?.id || body?.id || body?.dossierId || rawUrl.split('/').pop()?.split('?')[0];
         const incomingDeleted = Array.isArray(body?.deletedDossierIds) ? body.deletedDossierIds : [];
+        const incomingDeletedCheques = Array.isArray(body?.deletedChequeIds) ? body.deletedChequeIds : [];
         const deletedDossierIds = Array.from(new Set([...(state.deletedDossierIds || []), id, ...incomingDeleted].filter(Boolean)));
-        const dossiers = state.dossiers.filter(d => d.id !== id && !deletedDossierIds.includes(d.id));
-        const updated = await persistState({ dossiers, deletedDossierIds }, (req.query?.actor || body?.actor) as string);
+        const targetDossier = state.dossiers.find((d: any) => d.id === id);
+        const dossiers = state.dossiers.filter((d: any) => d.id !== id && !deletedDossierIds.includes(d.id));
+
+        const norm = (v?: string) => (v || '').trim().toLowerCase();
+        let linkedChequeIds: string[] = [];
+        if (targetDossier) {
+          const targetNum = norm(targetDossier.dossierNumber);
+          const targetClient = norm(targetDossier.clientName);
+          const hasSameDossierNumber = dossiers.some((d: any) => norm(d.dossierNumber) === targetNum);
+          linkedChequeIds = (state.cheques || [])
+            .filter((c: any) => {
+              if (!targetNum || norm(c.dossierNumber) !== targetNum) return false;
+              if (hasSameDossierNumber && targetClient) {
+                return norm(c.clientName) === targetClient;
+              }
+              return true;
+            })
+            .map((c: any) => c.id);
+        }
+
+        const deletedChequeIds = Array.from(
+          new Set([...(state.deletedChequeIds || []), ...incomingDeletedCheques, ...linkedChequeIds].filter(Boolean))
+        );
+        const cheques = (state.cheques || []).filter((c: any) => !deletedChequeIds.includes(c.id));
+
+        const updated = await persistState(
+          { dossiers, cheques, deletedDossierIds, deletedChequeIds },
+          (req.query?.actor || body?.actor) as string
+        );
         res.statusCode = 200;
-        return res.end(JSON.stringify({ success: true, version: updated.version, dossiers: updated.dossiers }));
+        return res.end(JSON.stringify({ success: true, version: updated.version, dossiers: updated.dossiers, cheques: updated.cheques }));
       }
     }
 

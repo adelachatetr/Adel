@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, FolderPlus, Check, Trash2, Printer, Anchor, Landmark, FileCheck, Send, CalendarCheck, AlertCircle } from 'lucide-react';
 import { TransitDossier, DossierStatus, DeliveryMode, DemandNature, PackagingUnit } from '../types/transit';
+import { parseDecimalInput, formatDecimalInput } from '../utils/storage';
 
 interface DossierFormModalProps {
   isOpen: boolean;
@@ -49,7 +50,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
       setClientContact(editingDossier.clientContact || '');
       setBcAmountEur(
         editingDossier.bcAmountEur !== undefined && editingDossier.bcAmountEur !== null
-          ? editingDossier.bcAmountEur.toString()
+          ? formatDecimalInput(editingDossier.bcAmountEur)
           : ''
       );
       setBlNumber((editingDossier.blNumber || '').toUpperCase());
@@ -110,8 +111,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
       return;
     }
 
-    const rawEuro = bcAmountEur.trim().replace(',', '.');
-    const parsedEuro = rawEuro === '' ? undefined : parseFloat(rawEuro);
+    const parsedEuro = bcAmountEur.trim() === '' ? undefined : parseDecimalInput(bcAmountEur);
     if (parsedEuro !== undefined && (isNaN(parsedEuro) || parsedEuro < 0)) {
       setFormError('Veuillez saisir un Montant BC EURO valide.');
       return;
@@ -185,12 +185,26 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
               </label>
               <div className="flex gap-1.5">
                 <input
-                  type="number"
-                  step="any"
-                  min="0"
+                  type="text"
+                  inputMode="decimal"
                   value={bcAmountEur}
-                  onChange={e => setBcAmountEur(e.target.value)}
-                  placeholder="0.00"
+                  onChange={e => {
+                    const sanitized = e.target.value.replace(/[^0-9.,\s]/g, '');
+                    setBcAmountEur(sanitized);
+                  }}
+                  onFocus={() => {
+                    if (bcAmountEur.trim()) {
+                      setBcAmountEur(bcAmountEur.replace(/[\s\u00A0\u202F]/g, ''));
+                    }
+                  }}
+                  onBlur={() => {
+                    if (bcAmountEur.trim() === '') return;
+                    const parsed = parseDecimalInput(bcAmountEur);
+                    if (Number.isFinite(parsed) && parsed >= 0) {
+                      setBcAmountEur(formatDecimalInput(parsed));
+                    }
+                  }}
+                  placeholder="0,00"
                   className="w-full min-w-0 bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 font-mono font-bold focus:border-cyan-600"
                 />
                 <div className="px-2.5 bg-slate-100 border border-slate-300 rounded-xl text-slate-800 font-mono font-extrabold flex items-center justify-center text-xs select-none shrink-0">
