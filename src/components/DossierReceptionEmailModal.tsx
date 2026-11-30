@@ -45,6 +45,86 @@ interface DossierReceptionEmailModalProps {
   onEmailSentSuccess: (recipient: string, dossier: TransitDossier) => void;
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatBulletLineHtml(escapedLine: string): string {
+  const withoutDash = escapedLine.slice(2);
+  const parts = withoutDash.split(' | ').map(part => {
+    const colonIdx = part.indexOf(':');
+    if (colonIdx > 0) {
+      const label = part.slice(0, colonIdx + 1);
+      const val = part.slice(colonIdx + 1);
+      return `<strong>${label}</strong>${val}`;
+    }
+    return part;
+  });
+  return `<div style="margin: 4px 0; padding-left: 8px; font-size: 13px; line-height: 1.5; color: #0f172a;">- ${parts.join(' &nbsp;|&nbsp; ')}</div>`;
+}
+
+function buildFormattedEmailHtml(fullTextBody: string, companyName: string): string {
+  const normalizedLines = fullTextBody.replace(/\r\n/g, '\n').split('\n');
+  const blocks: string[] = [];
+  let paragraphLines: string[] = [];
+  let bulletLines: string[] = [];
+
+  const flushParagraph = () => {
+    if (paragraphLines.length > 0) {
+      blocks.push(
+        `<p style="margin: 0 0 12px 0; font-size: 13px; line-height: 1.55; color: #0f172a;">${paragraphLines.join('<br/>')}</p>`
+      );
+      paragraphLines = [];
+    }
+  };
+
+  const flushBullets = () => {
+    if (bulletLines.length > 0) {
+      blocks.push(
+        `<div style="margin: 0 0 14px 0; padding: 10px 12px; background-color: #f8fafc; border-left: 3px solid #0e7490; border-radius: 4px;">${bulletLines.join('')}</div>`
+      );
+      bulletLines = [];
+    }
+  };
+
+  for (const rawLine of normalizedLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushParagraph();
+      flushBullets();
+      continue;
+    }
+
+    const escaped = escapeHtml(rawLine);
+    if (trimmed.startsWith('- ')) {
+      flushParagraph();
+      bulletLines.push(formatBulletLineHtml(escapeHtml(trimmed)));
+    } else {
+      flushBullets();
+      paragraphLines.push(escaped);
+    }
+  }
+
+  flushParagraph();
+  flushBullets();
+
+  return `
+    <div style="font-family: Arial, Helvetica, sans-serif; color: #0f172a; line-height: 1.5; max-width: 680px; margin: 0;">
+      <div style="background-color: #0e7490; color: #ffffff; padding: 14px 18px; border-radius: 8px 8px 0 0;">
+        <div style="font-size: 14px; font-weight: 700; letter-spacing: 0.4px; margin: 0 0 2px 0;">${escapeHtml(companyName)} &middot; GROUPE GICA</div>
+        <div style="font-size: 12px; color: #e0f2fe; margin: 0;">Fiche R&eacute;capitulative &amp; &Eacute;tat de D&eacute;bours du Dossier de Transit</div>
+      </div>
+      <div style="border: 1px solid #cbd5e1; border-top: none; padding: 18px; border-radius: 0 0 8px 8px; background-color: #ffffff;">
+        ${blocks.join('\n        ')}
+      </div>
+    </div>
+  `.trim();
+}
+
 export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProps> = ({
   isOpen,
   onClose,
@@ -129,11 +209,11 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
         `- Fournisseur : ${dossier.dossierNumber}`,
         `- N° BC / CNT : ${dossier.clientName}`,
         `- Facture Commerciale N° : ${(dossier.blNumber || '').toUpperCase()}`,
-        `- Montant BC EURO : ${dossier.bcAmountEur !== undefined ? formatEuroAmount(dossier.bcAmountEur).replace(/\u00A0/g, ' ') : 'Non renseigné'}`,
+        `- Montant BC EURO : ${dossier.bcAmountEur !== undefined ? formatEuroAmount(dossier.bcAmountEur).replace(/[\u00A0\u202F]/g, ' ') : 'Non renseigné'}`,
         `- Date de réception du dossier (Magasin) : ${recDatePart}`,
         `- N° RCP : ${dossier.rcpNumber || 'Non renseigné'}`,
         `- Port / Aéroport : ${dossier.portOfDischarge}`,
-        `- Chèques rattachés : ${attachedCount} | Total Débours Émis : ${formatAmount(totalDebours, selectedCurrency).replace(/\u00A0/g, ' ')}`,
+        `- Chèques rattachés : ${attachedCount} | Total Débours Émis : ${formatAmount(totalDebours, selectedCurrency).replace(/[\u00A0\u202F]/g, ' ')}`,
         '',
         'Veuillez trouver en pièce jointe la FICHE RÉCAPITULATIVE & ÉTAT DE DÉBOURS DU DOSSIER DE TRANSIT au format PDF.',
         '',
@@ -210,20 +290,7 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
         ? `${messageBody}\n\nObservation : ${customNotes.trim()}`
         : messageBody;
 
-      const htmlBody = `
-        <div style="font-family: Arial, sans-serif; color: #0f172a; line-height: 1.5; max-width: 680px;">
-          <div style="background: #0e7490; color: #ffffff; padding: 14px 18px; border-radius: 8px 8px 0 0;">
-            <strong style="font-size: 14px; letter-spacing: 0.5px;">${companyName} · GROUPE GICA</strong><br/>
-            <span style="font-size: 12px; opacity: 0.9;">Fiche Récapitulative &amp; État de Débours du Dossier de Transit</span>
-          </div>
-          <div style="border: 1px solid #cbd5e1; border-top: none; padding: 16px 18px; border-radius: 0 0 8px 8px; background: #ffffff;">
-            <p style="margin-top: 0; white-space: pre-line; font-size: 13px;">${fullTextBody
-              .replace(/&/g, '&amp;')
-              .replace(/</g, '&lt;')
-              .replace(/>/g, '&gt;')}</p>
-          </div>
-        </div>
-      `;
+      const htmlBody = buildFormattedEmailHtml(fullTextBody, companyName);
 
       await sendDossierPdfViaGmail({
         accessToken: tokenToUse,
@@ -452,10 +519,10 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
             <div>
               <label className="block text-slate-700 font-bold mb-1">Message :</label>
               <textarea
-                rows={5}
+                rows={11}
                 value={messageBody}
                 onChange={e => setMessageBody(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-800 font-sans focus:outline-none focus:border-indigo-600"
+                className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-800 font-sans leading-relaxed focus:outline-none focus:border-indigo-600"
               />
             </div>
           </div>

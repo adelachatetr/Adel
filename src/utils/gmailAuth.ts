@@ -176,7 +176,7 @@ export async function sendDossierPdfViaGmail(params: SendDossierPdfEmailParams):
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',
     '',
-    chunkBase64(utf8ToBase64(textBody)),
+    chunkBase64(utf8ToBase64(textBody.replace(/\r?\n/g, '\r\n'))),
     '',
     `--${altBoundary}`,
     'Content-Type: text/html; charset="UTF-8"',
