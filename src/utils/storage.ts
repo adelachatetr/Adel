@@ -81,6 +81,7 @@ export interface AppSettings {
   defaultBankName: string;
   bankAgency?: string;
   bankRib?: string;
+  notificationEmail?: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -90,7 +91,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   agencyPhone: '+213 (0) 31 88 99 00',
   defaultBankName: 'BEA Constantine (Banque Extérieure d\'Algérie)',
   bankAgency: 'Agence Constantine - 002',
-  bankRib: '002 00012 1234567890 44'
+  bankRib: '002 00012 1234567890 44',
+  notificationEmail: 'adelachatetr@gmail.com'
 };
 
 export function loadStoredCheques(): TransitCheque[] {

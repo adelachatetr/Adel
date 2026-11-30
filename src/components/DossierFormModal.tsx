@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, FolderPlus, Check, Trash2, Printer, Anchor, Landmark, FileCheck, Send, CalendarCheck, AlertCircle } from 'lucide-react';
 import { TransitDossier, DossierStatus, DeliveryMode, DemandNature, PackagingUnit } from '../types/transit';
 import { parseDecimalInput, formatDecimalInput } from '../utils/storage';
+import { RecipientEmailsInput } from './RecipientEmailsInput';
 
 interface DossierFormModalProps {
   isOpen: boolean;
@@ -39,6 +40,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
   const [status, setStatus] = useState<DossierStatus>('OUVERT');
   const [receptionDate, setReceptionDate] = useState('');
   const [rcpNumber, setRcpNumber] = useState('');
+  const [recipientEmails, setRecipientEmails] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -70,6 +72,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
       setStatus(editingDossier.status);
       setReceptionDate(editingDossier.receptionDate || '');
       setRcpNumber(editingDossier.rcpNumber || '');
+      setRecipientEmails(editingDossier.recipientEmails || []);
       setFormError(null);
     } else {
       setDossierNumber('');
@@ -91,6 +94,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
       setStatus('OUVERT');
       setReceptionDate('');
       setRcpNumber('');
+      setRecipientEmails([]);
       setFormError(null);
     }
   }, [editingDossier, isOpen]);
@@ -137,7 +141,8 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
       containerUnit,
       status,
       receptionDate: receptionDate || undefined,
-      rcpNumber: rcpNumber.trim() || undefined
+      rcpNumber: rcpNumber.trim() || undefined,
+      recipientEmails: recipientEmails.length > 0 ? recipientEmails : undefined
     });
   };
 
@@ -595,6 +600,16 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-indigo-50/50 border border-indigo-200/80">
+            <RecipientEmailsInput
+              emails={recipientEmails}
+              onChange={setRecipientEmails}
+              label="E-mail(s) Destinataire(s) — Envoi Fiche PDF (Réception dossier)"
+              placeholder="ex: destinataire@entreprise.com (Entrée ou + Ajouter)"
+              helperText="Ces adresses recevront automatiquement la Fiche Récapitulative PDF lorsque le dossier passe au statut « Réceptionné ». Si vide, l'e-mail par défaut des paramètres sera utilisé."
+            />
           </div>
 
           <div>

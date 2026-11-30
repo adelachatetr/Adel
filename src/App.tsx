@@ -13,11 +13,14 @@ import { BordereauModal } from './components/BordereauModal';
 import { ChequeFormModal } from './components/ChequeFormModal';
 import { DossierFormModal } from './components/DossierFormModal';
 import { DossierPrintModal } from './components/DossierPrintModal';
+import { DossierReceptionEmailModal } from './components/DossierReceptionEmailModal';
 import { ChequeDetailModal } from './components/ChequeDetailModal';
 import { SettingsModal } from './components/SettingsModal';
 import { LoginView } from './components/LoginView';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { UserManagementModal } from './components/UserManagementModal';
+import { User as FirebaseUser } from 'firebase/auth';
+import { initGmailAuth } from './utils/gmailAuth';
 import { AuthSession } from './types/auth';
 import { getCurrentSession, clearSession } from './utils/authStorage';
 import { TransitCheque, TransitDossier, ChequeStatus, DossierStatus } from './types/transit';
@@ -28,6 +31,7 @@ import {
   saveStoredDossiers,
   loadAppSettings,
   saveAppSettings,
+  AppSettings,
   resetAllDataToDemo,
   exportChequesToCSV,
   exportBackupJSON,
@@ -64,6 +68,11 @@ export default function App() {
   const [isDossierFormOpen, setIsDossierFormOpen] = useState(false);
   const [editingDossier, setEditingDossier] = useState<TransitDossier | null>(null);
   const [printingDossier, setPrintingDossier] = useState<TransitDossier | null>(null);
+  const [emailingDossier, setEmailingDossier] = useState<TransitDossier | null>(null);
+
+  // In-memory Google Gmail OAuth state (never persisted in localStorage)
+  const [gmailUser, setGmailUser] = useState<FirebaseUser | null>(null);
+  const [gmailToken, setGmailToken] = useState<string | null>(null);
 
   const [isBordereauModalOpen, setIsBordereauModalOpen] = useState(false);
   const [preSelectedForBordereau, setPreSelectedForBordereau] = useState<TransitCheque[]>([]);
@@ -289,6 +298,20 @@ export default function App() {
       clearInterval(intervalId);
       window.removeEventListener('focus', handleFocus);
     };
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = initGmailAuth(
+      (user, token) => {
+        setGmailUser(user);
+        setGmailToken(token);
+      },
+      () => {
+        setGmailUser(null);
+        setGmailToken(null);
+      }
+    );
+    return () => unsubscribe();
   }, []);
 
   // Urgent cautions count (conteneur rendu mais chèque bloqué chez l'armateur)
@@ -532,6 +555,7 @@ export default function App() {
   const handleSaveDossier = (data: Partial<TransitDossier>) => {
     let updatedList: TransitDossier[] = [];
     let savedDossier: TransitDossier;
+    const previousStatus = editingDossier?.status;
     if (editingDossier) {
       savedDossier = {
         ...editingDossier,
@@ -566,6 +590,7 @@ export default function App() {
         status: data.status || 'OUVERT',
         receptionDate: data.receptionDate,
         rcpNumber: data.rcpNumber?.trim() || undefined,
+        recipientEmails: data.recipientEmails && data.recipientEmails.length > 0 ? data.recipientEmails : undefined,
         openedDate: new Date().toISOString().slice(0, 10),
         updatedAt: new Date().toISOString(),
         totalProvisionsReceived: 0
@@ -582,6 +607,10 @@ export default function App() {
     });
     setIsDossierFormOpen(false);
     setEditingDossier(null);
+
+    if (savedDossier.status === 'RECEPTIONNE' && previousStatus !== 'RECEPTIONNE') {
+      setEmailingDossier(savedDossier);
+    }
   };
 
   const handleUpdateDossierStatus = (dossierId: string, newStatus: DossierStatus) => {
@@ -605,6 +634,10 @@ export default function App() {
         setServerVersion(res.version);
       }
     });
+
+    if (newStatus === 'RECEPTIONNE' && target.status !== 'RECEPTIONNE') {
+      setEmailingDossier(updated);
+    }
   };
 
   const handleAddChequeToDossier = (dossierNumber: string, clientName: string) => {
@@ -960,6 +993,34 @@ export default function App() {
         agencyCity={settings.agencyCity}
         agencyPhone={settings.agencyPhone}
         selectedCurrency={settings.defaultCurrency}
+        onSendPdfByEmail={dossier => {
+          setPrintingDossier(null);
+          setEmailingDossier(dossier);
+        }}
+      />
+
+      <DossierReceptionEmailModal
+        isOpen={!!emailingDossier}
+        onClose={() => setEmailingDossier(null)}
+        dossier={emailingDossier}
+        cheques={cheques}
+        companyName={settings.companyName}
+        agencyCity={settings.agencyCity}
+        agencyPhone={settings.agencyPhone}
+        selectedCurrency={settings.defaultCurrency}
+        defaultRecipientEmail={settings.notificationEmail}
+        gmailUser={gmailUser}
+        gmailToken={gmailToken}
+        onGmailAuthUpdated={(user, token) => {
+          setGmailUser(user);
+          setGmailToken(token);
+        }}
+        onEmailSentSuccess={(recipient, sentDossier) => {
+          showSyncToast(
+            'success',
+            `Fiche PDF du dossier ${sentDossier.dossierNumber} envoyée par Gmail à ${recipient}`
+          );
+        }}
       />
 
       <BordereauModal
@@ -980,7 +1041,11 @@ export default function App() {
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
         settings={settings}
-        onSaveSettings={setSettings}
+        onSaveSettings={(newSettings: AppSettings) => {
+          setSettings(newSettings);
+          saveAppSettings(newSettings);
+          pushServerDatabase({ settings: newSettings, actor: session?.user?.fullName || 'Transit SCHB' });
+        }}
         cheques={cheques}
         dossiers={dossiers}
         onImportBackup={({ cheques: newC, dossiers: newD, settings: newS }) => {
@@ -993,6 +1058,12 @@ export default function App() {
         onForceSync={() => triggerSync(true)}
         syncStatus={syncStatus}
         lastSyncTime={lastSyncTime}
+        gmailUser={gmailUser}
+        gmailToken={gmailToken}
+        onGmailAuthUpdated={(user, token) => {
+          setGmailUser(user);
+          setGmailToken(token);
+        }}
       />
 
       <ChequeDetailModal

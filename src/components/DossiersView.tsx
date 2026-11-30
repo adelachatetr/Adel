@@ -523,6 +523,11 @@ export const DossiersView: React.FC<DossiersViewProps> = ({
                         N° RCP : <strong className="font-mono">{selectedDossier.rcpNumber}</strong>
                       </span>
                     )}
+                    {selectedDossier.recipientEmails && selectedDossier.recipientEmails.length > 0 && (
+                      <span className="text-indigo-900 font-bold bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 flex items-center gap-1">
+                        ✉ Destinataire(s) : <strong className="font-mono">{selectedDossier.recipientEmails.join(', ')}</strong>
+                      </span>
+                    )}
                     {selectedDossier.forwarderHandoverDate && (
                       <span className="text-amber-900 font-bold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 flex items-center gap-1">
                         📤 Remise Transitaire : <strong className="font-mono">{formatShortDate(selectedDossier.forwarderHandoverDate)}</strong>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Printer, X, Download } from 'lucide-react';
+import { Printer, X, Download, Mail } from 'lucide-react';
 import { TransitDossier, TransitCheque } from '../types/transit';
 import { formatAmount, formatEuroAmount, formatShortDate, CATEGORY_LABELS, STATUS_CONFIG, DOSSIER_STATUS_CONFIG, CHEQUE_NATURE_LABELS } from '../utils/storage';
 import { GICA_LOGO_BASE64 } from '../data/logoData';
@@ -13,6 +13,7 @@ interface DossierPrintModalProps {
   agencyCity: string;
   agencyPhone: string;
   selectedCurrency: string;
+  onSendPdfByEmail?: (dossier: TransitDossier) => void;
 }
 
 export const DossierPrintModal: React.FC<DossierPrintModalProps> = ({
@@ -23,7 +24,8 @@ export const DossierPrintModal: React.FC<DossierPrintModalProps> = ({
   companyName,
   agencyCity,
   agencyPhone,
-  selectedCurrency
+  selectedCurrency,
+  onSendPdfByEmail
 }) => {
   const [printDate, setPrintDate] = useState(new Date().toISOString().slice(0, 10));
   const [customNotes, setCustomNotes] = useState('');
@@ -221,6 +223,18 @@ export const DossierPrintModal: React.FC<DossierPrintModalProps> = ({
               <Download className="h-4 w-4 text-emerald-600" />
               <span>Télécharger Fiche (PDF/HTML)</span>
             </button>
+
+            {onSendPdfByEmail && (
+              <button
+                type="button"
+                onClick={() => onSendPdfByEmail(dossier)}
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-indigo-600/25 transition-colors cursor-pointer"
+                title="Générer le PDF et l'envoyer par Gmail"
+              >
+                <Mail className="h-4 w-4" />
+                <span>Envoyer PDF par Gmail</span>
+              </button>
+            )}
 
             <button
               type="button"
