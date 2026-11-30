@@ -22,7 +22,6 @@ import {
   parseEmailListString
 } from './RecipientEmailsInput';
 import {
-  ensureValidGmailToken,
   getGmailAccessToken,
   getCurrentGmailUser,
   googleSignInForGmail,
@@ -66,7 +65,6 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
   const [messageBody, setMessageBody] = useState('');
   const [customNotes, setCustomNotes] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [isCheckingSession, setIsCheckingSession] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -145,30 +143,6 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
     );
   }, [isOpen, dossier, defaultRecipientEmail, gmailUser?.email, cheques, selectedCurrency, companyName]);
 
-  useEffect(() => {
-    if (!isOpen || !dossier) return;
-    let active = true;
-    const currentToken = gmailToken || getGmailAccessToken();
-    const currentUser = gmailUser || getCurrentGmailUser();
-    if (!currentToken && currentUser) {
-      setIsCheckingSession(true);
-      ensureValidGmailToken()
-        .then(refreshed => {
-          if (active && refreshed) {
-            onGmailAuthUpdated(getCurrentGmailUser() || currentUser, refreshed);
-          }
-        })
-        .finally(() => {
-          if (active) setIsCheckingSession(false);
-        });
-    } else {
-      setIsCheckingSession(false);
-    }
-    return () => {
-      active = false;
-    };
-  }, [isOpen, dossier?.id]);
-
   if (!isOpen || !dossier || !generatedPdf) return null;
 
   const activeToken = gmailToken || getGmailAccessToken();
@@ -224,13 +198,7 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
       return;
     }
 
-    let tokenToUse = activeToken || getGmailAccessToken();
-    if (!tokenToUse) {
-      tokenToUse = await ensureValidGmailToken();
-      if (tokenToUse) {
-        onGmailAuthUpdated(getCurrentGmailUser() || activeUser, tokenToUse);
-      }
-    }
+    const tokenToUse = activeToken || getGmailAccessToken();
     if (!tokenToUse) {
       setErrorMsg('Veuillez d\'abord vous connecter avec Google pour envoyer cet e-mail.');
       return;
@@ -356,18 +324,11 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
 
           {/* Gmail Auth Section */}
           <div className={`p-3.5 rounded-xl border ${
-            isCheckingSession
-              ? 'bg-indigo-50/70 border-indigo-200'
-              : needsAuth
-                ? 'bg-amber-50/80 border-amber-300'
-                : 'bg-emerald-50/70 border-emerald-300'
+            needsAuth
+              ? 'bg-amber-50/80 border-amber-300'
+              : 'bg-emerald-50/70 border-emerald-300'
           }`}>
-            {isCheckingSession ? (
-              <div className="flex items-center gap-2 text-indigo-900 font-semibold">
-                <Loader2 className="h-4 w-4 animate-spin text-indigo-600 shrink-0" />
-                <span>Récupération automatique de votre session Google ({activeUser?.email || '...'})...</span>
-              </div>
-            ) : needsAuth ? (
+            {needsAuth ? (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="font-bold text-amber-950 flex items-center gap-1.5">
@@ -379,7 +340,7 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
                     </span>
                   </div>
                   <p className="text-[11px] text-amber-800 mt-0.5">
-                    Connectez votre compte Google une seule fois : votre session restera mémorisée pour les prochains envois.
+                    Connectez votre compte Google une seule fois : votre session reste active pour tous vos envois de dossiers.
                   </p>
                 </div>
 

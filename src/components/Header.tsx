@@ -47,7 +47,6 @@ interface HeaderProps {
   onForceSync?: () => void;
   gmailUser?: FirebaseUser | null;
   gmailToken?: string | null;
-  isGmailRefreshing?: boolean;
   onGmailAuthUpdated?: (user: FirebaseUser | null, token: string | null) => void;
   onGmailNotice?: (type: 'success' | 'error' | 'info', message: string) => void;
 }
@@ -75,7 +74,6 @@ export const Header: React.FC<HeaderProps> = ({
   onForceSync,
   gmailUser,
   gmailToken,
-  isGmailRefreshing = false,
   onGmailAuthUpdated,
   onGmailNotice
 }) => {
@@ -254,7 +252,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   type="button"
                   onClick={handleHeaderGoogleSignIn}
-                  disabled={isConnectingGmail || isGmailRefreshing}
+                  disabled={isConnectingGmail}
                   className="gsi-material-button inline-flex items-center justify-center bg-white hover:bg-slate-50 border border-[#747775] text-[#1f1f1f] rounded-full px-3 h-8 shadow-2xs transition-all cursor-pointer disabled:opacity-60"
                   title="Connecter votre compte Google une seule fois pour envoyer les fiches PDF par Gmail"
                 >
@@ -270,7 +268,7 @@ export const Header: React.FC<HeaderProps> = ({
                       </svg>
                     </div>
                     <span className="gsi-material-button-contents font-semibold text-[11px] whitespace-nowrap">
-                      {isConnectingGmail || isGmailRefreshing ? 'Gmail...' : 'Sign in with Google'}
+                      {isConnectingGmail ? 'Gmail...' : 'Sign in with Google'}
                     </span>
                   </div>
                 </button>
