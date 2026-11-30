@@ -89,6 +89,12 @@ export const googleSignInForGmail = async (options?: {
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
       throw new Error('Connexion Google annulée (fenêtre fermée).');
     }
+    if (code === 'auth/unauthorized-domain' || String(err?.message || '').includes('unauthorized-domain')) {
+      const currentHost = typeof window !== 'undefined' ? window.location.hostname : 'ce domaine';
+      throw new Error(
+        `Le domaine actuel (${currentHost}) n'est pas autorisé dans Firebase Authentication (projet ${firebaseConfig.projectId}). Ajoutez « ${currentHost} » dans Firebase Console > Authentication > Paramètres > Domaines autorisés, ou utilisez le lien de l'application AI Studio.`
+      );
+    }
     throw err;
   } finally {
     isSigningIn = false;
