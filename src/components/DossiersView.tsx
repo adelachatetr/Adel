@@ -515,7 +515,7 @@ export const DossiersView: React.FC<DossiersViewProps> = ({
                     )}
                     {selectedDossier.receptionDate && (
                       <span className="text-indigo-900 font-bold bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 flex items-center gap-1">
-                        📥 Réception dossier : <strong className="font-mono">{formatShortDate(selectedDossier.receptionDate)}</strong>
+                        📥 Date de réception du dossier (Magasin) : <strong className="font-mono">{formatShortDate(selectedDossier.receptionDate)}</strong>
                       </span>
                     )}
                     {selectedDossier.rcpNumber && (

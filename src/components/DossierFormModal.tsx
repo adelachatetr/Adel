@@ -111,7 +111,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
     }
 
     if (status === 'RECEPTIONNE' && !receptionDate.trim()) {
-      setFormError('Veuillez obligatoirement saisir la Date de réception du dossier lorsque le statut est « Réceptionné ».');
+      setFormError('Veuillez obligatoirement saisir la Date de réception du dossier (Magasin) lorsque le statut est « Réceptionné ».');
       return;
     }
 
@@ -572,7 +572,7 @@ export const DossierFormModal: React.FC<DossierFormModalProps> = ({
                     <label className="text-xs font-bold text-indigo-900 flex items-center gap-1.5 mb-1">
                       <CalendarCheck className="h-4 w-4 text-indigo-700 shrink-0" />
                       <span>
-                        Date de réception du dossier{' '}
+                        Date de réception du dossier (Magasin){' '}
                         {status === 'RECEPTIONNE' && <span className="text-rose-600">*</span>}
                       </span>
                     </label>

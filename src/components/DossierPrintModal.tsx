@@ -394,7 +394,7 @@ export const DossierPrintModal: React.FC<DossierPrintModalProps> = ({
             </div>
             {dossier.receptionDate && (
               <div>
-                <span className="text-slate-500 block text-[10px] uppercase font-bold">Date Réception Dossier</span>
+                <span className="text-slate-500 block text-[10px] uppercase font-bold">Date de réception du dossier (Magasin)</span>
                 <span className="font-medium text-indigo-900 font-mono">
                   {formatShortDate(dossier.receptionDate)}
                 </span>

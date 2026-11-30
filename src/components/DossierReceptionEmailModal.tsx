@@ -130,7 +130,7 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
         `- N° BC / CNT : ${dossier.clientName}`,
         `- Facture Commerciale N° : ${(dossier.blNumber || '').toUpperCase()}`,
         `- Montant BC EURO : ${dossier.bcAmountEur !== undefined ? formatEuroAmount(dossier.bcAmountEur).replace(/\u00A0/g, ' ') : 'Non renseigné'}`,
-        `- Date Réception Dossier : ${recDatePart}`,
+        `- Date de réception du dossier (Magasin) : ${recDatePart}`,
         `- N° RCP : ${dossier.rcpNumber || 'Non renseigné'}`,
         `- Port / Aéroport : ${dossier.portOfDischarge}`,
         `- Chèques rattachés : ${attachedCount} | Total Débours Émis : ${formatAmount(totalDebours, selectedCurrency).replace(/\u00A0/g, ' ')}`,
@@ -295,7 +295,7 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-200/80 text-[11px]">
               <div>
-                <span className="text-slate-500 block">Date Réception</span>
+                <span className="text-slate-500 block">Date réception (Magasin)</span>
                 <strong className="font-mono text-slate-900">
                   {dossier.receptionDate ? formatShortDate(dossier.receptionDate) : '—'}
                 </strong>

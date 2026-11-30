@@ -223,7 +223,7 @@ export function generateDossierRecapPdf(params: {
     { label: '2. DATE REÇU DOSSIER (BANQUE)', value: dossier.bankReceptionDate ? formatShortDate(dossier.bankReceptionDate) : 'En attente' },
     { label: '3. DATE REMISE TRANSITAIRE', value: dossier.forwarderHandoverDate ? formatShortDate(dossier.forwarderHandoverDate) : 'En attente' },
     { label: '4. DATE DÉCLARATION TRANS.', value: dossier.forwarderDeclarationDate ? formatShortDate(dossier.forwarderDeclarationDate) : 'En attente' },
-    { label: 'DATE RÉCEPTION DOSSIER', value: dossier.receptionDate ? formatShortDate(dossier.receptionDate) : 'Non saisie', highlight: true },
+    { label: 'DATE RÉCEPTION DOSSIER (MAGASIN)', value: dossier.receptionDate ? formatShortDate(dossier.receptionDate) : 'Non saisie', highlight: true },
     { label: 'N° RCP', value: dossier.rcpNumber ? dossier.rcpNumber : 'Non saisi', highlight: true },
     { label: 'DÉSIGNATION MARCHANDISES', value: dossier.goodsDescription || '-' }
   ];
@@ -245,7 +245,7 @@ export function generateDossierRecapPdf(params: {
     const cy = y + 4.5 + row * rowHeight;
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6);
+    doc.setFontSize(5.4);
     doc.setTextColor(100, 116, 139);
     doc.text(pdfSafe(item.label), cx, cy);
 
