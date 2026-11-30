@@ -53,64 +53,21 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function formatBulletLineHtml(escapedLine: string): string {
-  const withoutDash = escapedLine.slice(2);
-  const parts = withoutDash.split(' | ').map(part => {
-    const colonIdx = part.indexOf(':');
-    if (colonIdx > 0) {
-      const label = part.slice(0, colonIdx + 1);
-      const val = part.slice(colonIdx + 1);
-      return `<strong>${label}</strong>${val}`;
-    }
-    return part;
-  });
-  return `<div style="margin: 4px 0; padding-left: 8px; font-size: 13px; line-height: 1.5; color: #0f172a;">- ${parts.join(' &nbsp;|&nbsp; ')}</div>`;
-}
-
 function buildFormattedEmailHtml(fullTextBody: string, companyName: string): string {
-  const normalizedLines = fullTextBody.replace(/\r\n/g, '\n').split('\n');
-  const blocks: string[] = [];
-  let paragraphLines: string[] = [];
-  let bulletLines: string[] = [];
+  const paragraphs = fullTextBody
+    .replace(/\r\n/g, '\n')
+    .split(/\n\s*\n/)
+    .map(p => p.trim())
+    .filter(Boolean);
 
-  const flushParagraph = () => {
-    if (paragraphLines.length > 0) {
-      blocks.push(
-        `<p style="margin: 0 0 12px 0; font-size: 13px; line-height: 1.55; color: #0f172a;">${paragraphLines.join('<br/>')}</p>`
-      );
-      paragraphLines = [];
-    }
-  };
-
-  const flushBullets = () => {
-    if (bulletLines.length > 0) {
-      blocks.push(
-        `<div style="margin: 0 0 14px 0; padding: 10px 12px; background-color: #f8fafc; border-left: 3px solid #0e7490; border-radius: 4px;">${bulletLines.join('')}</div>`
-      );
-      bulletLines = [];
-    }
-  };
-
-  for (const rawLine of normalizedLines) {
-    const trimmed = rawLine.trim();
-    if (!trimmed) {
-      flushParagraph();
-      flushBullets();
-      continue;
-    }
-
-    const escaped = escapeHtml(rawLine);
-    if (trimmed.startsWith('- ')) {
-      flushParagraph();
-      bulletLines.push(formatBulletLineHtml(escapeHtml(trimmed)));
-    } else {
-      flushBullets();
-      paragraphLines.push(escaped);
-    }
-  }
-
-  flushParagraph();
-  flushBullets();
+  const htmlParagraphs = paragraphs.map((paragraph, index) => {
+    const linesHtml = paragraph
+      .split('\n')
+      .map(line => escapeHtml(line))
+      .join('<br/>');
+    const marginBottom = index === paragraphs.length - 1 ? '0' : '13px';
+    return `<p style="margin: 0 0 ${marginBottom} 0; font-size: 13px; line-height: 1.5; color: #0f172a;">${linesHtml}</p>`;
+  });
 
   return `
     <div style="font-family: Arial, Helvetica, sans-serif; color: #0f172a; line-height: 1.5; max-width: 680px; margin: 0;">
@@ -118,8 +75,8 @@ function buildFormattedEmailHtml(fullTextBody: string, companyName: string): str
         <div style="font-size: 14px; font-weight: 700; letter-spacing: 0.4px; margin: 0 0 2px 0;">${escapeHtml(companyName)} &middot; GROUPE GICA</div>
         <div style="font-size: 12px; color: #e0f2fe; margin: 0;">Fiche R&eacute;capitulative &amp; &Eacute;tat de D&eacute;bours du Dossier de Transit</div>
       </div>
-      <div style="border: 1px solid #cbd5e1; border-top: none; padding: 18px; border-radius: 0 0 8px 8px; background-color: #ffffff;">
-        ${blocks.join('\n        ')}
+      <div style="border: 1px solid #cbd5e1; border-top: none; padding: 16px 18px; border-radius: 0 0 8px 8px; background-color: #ffffff;">
+        ${htmlParagraphs.join('\n        ')}
       </div>
     </div>
   `.trim();
