@@ -1,8 +1,58 @@
 import fs from 'fs';
 import path from 'path';
+import nodemailer from 'nodemailer';
 
 // Standalone self-contained Vercel serverless function router
 // Zero relative imports to prevent ERR_MODULE_NOT_FOUND in Node ESM
+
+const EMAIL_REGEX_SERVER = /^[^\s@<>()[\]\\,;:\s@"]+@[^\s@<>()[\]\\,;:\s@"]+\.[^\s@<>()[\]\\,;:\s@"]{2,}$/;
+
+function getSmtpEnvConfig() {
+  const user = (process.env.SMTP_USER || '').trim();
+  const pass = (process.env.SMTP_PASS || '').trim();
+  const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+  const portRaw = parseInt(process.env.SMTP_PORT || '465', 10);
+  const port = Number.isFinite(portRaw) && portRaw > 0 && portRaw <= 65535 ? portRaw : 465;
+  const from = (process.env.SMTP_FROM || '').trim();
+  return { user, pass, host, port, from };
+}
+
+function escapeHtmlServer(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildFormattedEmailHtmlServer(fullTextBody: string, companyName: string): string {
+  const paragraphs = fullTextBody
+    .replace(/\r\n/g, '\n')
+    .split(/\n\s*\n/)
+    .map(p => p.trim())
+    .filter(Boolean);
+
+  const htmlParagraphs = paragraphs.map((paragraph, index) => {
+    const linesHtml = paragraph
+      .split('\n')
+      .map(line => escapeHtmlServer(line))
+      .join('<br/>');
+    const marginBottom = index === paragraphs.length - 1 ? '0' : '13px';
+    return `<p style="margin: 0 0 ${marginBottom} 0; font-size: 13px; line-height: 1.5; color: #0f172a;">${linesHtml}</p>`;
+  });
+
+  return `
+    <div style="font-family: Arial, Helvetica, sans-serif; color: #0f172a; line-height: 1.5; max-width: 680px; margin: 0;">
+      <div style="background-color: #0e7490; color: #ffffff; padding: 14px 18px; border-radius: 8px 8px 0 0;">
+        <div style="font-size: 14px; font-weight: 700; letter-spacing: 0.4px; margin: 0 0 2px 0;">${escapeHtmlServer(companyName)} &middot; GROUPE GICA</div>
+        <div style="font-size: 12px; color: #e0f2fe; margin: 0;">Fiche R&eacute;capitulative &amp; &Eacute;tat de D&eacute;bours du Dossier de Transit</div>
+      </div>
+      <div style="border: 1px solid #cbd5e1; border-top: none; padding: 16px 18px; border-radius: 0 0 8px 8px; background-color: #ffffff;">
+        ${htmlParagraphs.join('\n        ')}
+      </div>
+    </div>
+  `.trim();
+}
 
 interface DatabaseState {
   version: number;
@@ -276,7 +326,7 @@ export default async function handler(req: any, res: any) {
     // Always set CORS and JSON headers
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Cache-Control, Pragma, X-Action-Path');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Cache-Control, Pragma, X-Requested-With, X-Action-Path');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
     if (req.method === 'OPTIONS') {
@@ -301,6 +351,133 @@ export default async function handler(req: any, res: any) {
     let body = req.body;
     if (typeof body === 'string') {
       try { body = JSON.parse(body); } catch { body = {}; }
+    }
+
+    // Route: /api/email/status
+    if (url.includes('/email/status')) {
+      const smtp = getSmtpEnvConfig();
+      const configured = Boolean(smtp.user && smtp.pass);
+      res.statusCode = 200;
+      return res.end(JSON.stringify({
+        success: true,
+        configured,
+        senderEmail: configured ? smtp.user : null
+      }));
+    }
+
+    // Route: /api/email/send-dossier
+    if (url.includes('/email/send-dossier') && method === 'POST') {
+      const smtp = getSmtpEnvConfig();
+      if (!smtp.user || !smtp.pass) {
+        res.statusCode = 503;
+        return res.end(JSON.stringify({
+          success: false,
+          error: 'Envoi serveur SMTP non configuré (variables SMTP_USER / SMTP_PASS manquantes).'
+        }));
+      }
+
+      try {
+        const payload = body || {};
+        if (!Array.isArray(payload.recipients) || payload.recipients.length === 0 || payload.recipients.length > 20) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ success: false, error: 'Veuillez fournir entre 1 et 20 adresses e-mail destinataires valides.' }));
+        }
+
+        const cleanRecipients: string[] = [];
+        for (const item of payload.recipients) {
+          if (typeof item !== 'string') {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ success: false, error: 'Adresse e-mail destinataire invalide.' }));
+          }
+          const email = item.trim();
+          if (/[\r\n]/.test(email) || !EMAIL_REGEX_SERVER.test(email) || email.length > 254) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ success: false, error: `Adresse e-mail invalide : ${email.slice(0, 60)}` }));
+          }
+          cleanRecipients.push(email);
+        }
+
+        if (typeof payload.subject !== 'string' || !payload.subject.trim()) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ success: false, error: 'L\'objet de l\'e-mail est obligatoire.' }));
+        }
+        const cleanSubject = payload.subject.replace(/[\r\n]+/g, ' ').trim().slice(0, 300);
+
+        if (typeof payload.textBody !== 'string' || !payload.textBody.trim()) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ success: false, error: 'Le message de l\'e-mail est obligatoire.' }));
+        }
+        const cleanTextBody = payload.textBody.slice(0, 20000);
+
+        const cleanCompanyName =
+          typeof payload.companyName === 'string' && payload.companyName.trim()
+            ? payload.companyName.replace(/[\r\n]+/g, ' ').trim().slice(0, 120)
+            : 'TRANSIT SCHB';
+
+        if (typeof payload.pdfFilename !== 'string' || !payload.pdfFilename.trim()) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ success: false, error: 'Nom du fichier PDF manquant.' }));
+        }
+        const rawFilename = payload.pdfFilename.replace(/[\r\n/\\:"*?<>|]/g, '_').trim().slice(0, 160);
+        const cleanFilename = rawFilename.toLowerCase().endsWith('.pdf') ? rawFilename : `${rawFilename}.pdf`;
+
+        if (typeof payload.pdfBase64 !== 'string' || !payload.pdfBase64.trim()) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ success: false, error: 'Contenu PDF manquant.' }));
+        }
+        const sanitizedBase64 = payload.pdfBase64.replace(/\s+/g, '');
+        if (!/^[A-Za-z0-9+/=]+$/.test(sanitizedBase64)) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ success: false, error: 'Format de pièce jointe PDF invalide.' }));
+        }
+        const pdfBuffer = Buffer.from(sanitizedBase64, 'base64');
+        if (pdfBuffer.length < 8 || pdfBuffer.length > 8 * 1024 * 1024 || !pdfBuffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ success: false, error: 'Le fichier joint n\'est pas un document PDF valide.' }));
+        }
+
+        const transporter = nodemailer.createTransport({
+          host: smtp.host,
+          port: smtp.port,
+          secure: smtp.port === 465,
+          auth: {
+            user: smtp.user,
+            pass: smtp.pass
+          }
+        });
+
+        const safeFrom = smtp.from && !/[\r\n]/.test(smtp.from)
+          ? smtp.from
+          : `"${cleanCompanyName.replace(/"/g, '')}" <${smtp.user}>`;
+
+        const info = await transporter.sendMail({
+          from: safeFrom,
+          to: cleanRecipients.join(', '),
+          subject: cleanSubject,
+          text: cleanTextBody.replace(/\r?\n/g, '\r\n'),
+          html: buildFormattedEmailHtmlServer(cleanTextBody, cleanCompanyName),
+          attachments: [
+            {
+              filename: cleanFilename,
+              content: pdfBuffer,
+              contentType: 'application/pdf'
+            }
+          ]
+        });
+
+        res.statusCode = 200;
+        return res.end(JSON.stringify({
+          success: true,
+          messageId: info.messageId || 'sent',
+          senderEmail: smtp.user
+        }));
+      } catch (mailErr: any) {
+        res.statusCode = 500;
+        return res.end(JSON.stringify({
+          success: false,
+          error: mailErr?.message || 'Erreur lors de l\'envoi SMTP de l\'e-mail.'
+        }));
+      }
     }
 
     // Route: /api/health

@@ -22,7 +22,7 @@ import {
 import { User as FirebaseUser } from 'firebase/auth';
 import { GICA_LOGO_BASE64 } from '../data/logoData';
 import { UserAccount, ROLE_CONFIG } from '../types/auth';
-import { googleSignInForGmail } from '../utils/gmailAuth';
+import { googleSignInForGmail, SmtpEmailStatus } from '../utils/gmailAuth';
 
 interface HeaderProps {
   activeTab: 'dashboard' | 'cheques' | 'cautions' | 'dossiers' | 'bordereaux';
@@ -47,6 +47,7 @@ interface HeaderProps {
   onForceSync?: () => void;
   gmailUser?: FirebaseUser | null;
   gmailToken?: string | null;
+  smtpStatus?: SmtpEmailStatus;
   onGmailAuthUpdated?: (user: FirebaseUser | null, token: string | null) => void;
   onGmailNotice?: (type: 'success' | 'error' | 'info', message: string) => void;
 }
@@ -74,6 +75,7 @@ export const Header: React.FC<HeaderProps> = ({
   onForceSync,
   gmailUser,
   gmailToken,
+  smtpStatus,
   onGmailAuthUpdated,
   onGmailNotice
 }) => {
@@ -237,7 +239,18 @@ export const Header: React.FC<HeaderProps> = ({
                 <Settings className="h-4 w-4" />
               </button>
 
-              {gmailToken ? (
+              {smtpStatus?.configured ? (
+                <button
+                  type="button"
+                  onClick={onOpenSettingsModal}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-bold transition-colors shadow-2xs cursor-pointer"
+                  title={`Envoi e-mail serveur permanent actif (${smtpStatus.senderEmail || 'SMTP'}) — Aucune reconnexion requise`}
+                >
+                  <Mail className="h-3.5 w-3.5 text-emerald-700" />
+                  <span className="hidden xl:inline max-w-[150px] truncate">{smtpStatus.senderEmail || 'E-mail Auto'}</span>
+                  <span className="xl:hidden">E-mail Auto</span>
+                </button>
+              ) : gmailToken ? (
                 <button
                   type="button"
                   onClick={onOpenSettingsModal}

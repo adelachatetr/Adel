@@ -26,7 +26,9 @@ import {
   getCurrentGmailUser,
   googleSignInForGmail,
   sendDossierPdfViaGmail,
-  signOutGmail
+  sendDossierPdfViaServerSmtp,
+  signOutGmail,
+  SmtpEmailStatus
 } from '../utils/gmailAuth';
 
 interface DossierReceptionEmailModalProps {
@@ -41,6 +43,7 @@ interface DossierReceptionEmailModalProps {
   defaultRecipientEmail?: string;
   gmailUser: User | null;
   gmailToken: string | null;
+  smtpStatus?: SmtpEmailStatus;
   onGmailAuthUpdated: (user: User | null, token: string | null) => void;
   onEmailSentSuccess: (recipient: string, dossier: TransitDossier) => void;
 }
@@ -94,6 +97,7 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
   defaultRecipientEmail,
   gmailUser,
   gmailToken,
+  smtpStatus,
   onGmailAuthUpdated,
   onEmailSentSuccess
 }) => {
@@ -182,9 +186,10 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
 
   if (!isOpen || !dossier || !generatedPdf) return null;
 
+  const useServerSmtp = Boolean(smtpStatus?.configured);
   const activeToken = gmailToken || getGmailAccessToken();
   const activeUser = gmailUser || getCurrentGmailUser();
-  const needsAuth = !activeToken;
+  const needsAuth = !useServerSmtp && !activeToken;
 
   const handleGoogleLogin = async (forceSelect = false) => {
     setErrorMsg(null);
@@ -236,7 +241,7 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
     }
 
     const tokenToUse = activeToken || getGmailAccessToken();
-    if (!tokenToUse) {
+    if (!useServerSmtp && !tokenToUse) {
       setErrorMsg('Veuillez d\'abord vous connecter avec Google pour envoyer cet e-mail.');
       return;
     }
@@ -247,17 +252,28 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
         ? `${messageBody}\n\nObservation : ${customNotes.trim()}`
         : messageBody;
 
-      const htmlBody = buildFormattedEmailHtml(fullTextBody, companyName);
+      if (useServerSmtp) {
+        await sendDossierPdfViaServerSmtp({
+          recipients,
+          subject: subject.trim(),
+          textBody: fullTextBody,
+          companyName,
+          pdfFilename: generatedPdf.filename,
+          pdfBytes: generatedPdf.uint8Array
+        });
+      } else {
+        const htmlBody = buildFormattedEmailHtml(fullTextBody, companyName);
 
-      await sendDossierPdfViaGmail({
-        accessToken: tokenToUse,
-        to: recipients.join(', '),
-        subject: subject.trim(),
-        textBody: fullTextBody,
-        htmlBody,
-        pdfFilename: generatedPdf.filename,
-        pdfBytes: generatedPdf.uint8Array
-      });
+        await sendDossierPdfViaGmail({
+          accessToken: tokenToUse!,
+          to: recipients.join(', '),
+          subject: subject.trim(),
+          textBody: fullTextBody,
+          htmlBody,
+          pdfFilename: generatedPdf.filename,
+          pdfBytes: generatedPdf.uint8Array
+        });
+      }
 
       onEmailSentSuccess(recipients.join(', '), dossier);
       onClose();
@@ -346,13 +362,26 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
             </div>
           </div>
 
-          {/* Gmail Auth Section */}
+          {/* Email Sender / Auth Section */}
           <div className={`p-3.5 rounded-xl border ${
             needsAuth
               ? 'bg-amber-50/80 border-amber-300'
               : 'bg-emerald-50/70 border-emerald-300'
           }`}>
-            {needsAuth ? (
+            {useServerSmtp ? (
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 text-emerald-950">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                  <span>
+                    Envoi permanent actif (Serveur SMTP) :{' '}
+                    <strong className="font-mono">{smtpStatus?.senderEmail || 'Configuré'}</strong>
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-emerald-800">
+                  Aucune reconnexion Google requise
+                </span>
+              </div>
+            ) : needsAuth ? (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="font-bold text-amber-950 flex items-center gap-1.5">
@@ -364,7 +393,7 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
                     </span>
                   </div>
                   <p className="text-[11px] text-amber-800 mt-0.5">
-                    Connectez votre compte Google une seule fois : votre session reste active pour tous vos envois de dossiers.
+                    La connexion Google navigateur reste valide tant que l&apos;onglet reste ouvert. Pour un envoi permanent sans reconnexion, configurez <code className="font-mono">SMTP_USER</code> et <code className="font-mono">SMTP_PASS</code> sur le serveur.
                   </p>
                 </div>
 
@@ -512,7 +541,7 @@ export const DossierReceptionEmailModal: React.FC<DossierReceptionEmailModalProp
                 ) : (
                   <>
                     <Send className="h-4 w-4" />
-                    <span>Confirmer et Envoyer par Gmail</span>
+                    <span>{useServerSmtp ? 'Confirmer et Envoyer' : 'Confirmer et Envoyer par Gmail'}</span>
                   </>
                 )}
               </button>

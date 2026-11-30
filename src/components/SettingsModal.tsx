@@ -32,7 +32,7 @@ import { TransitCheque, TransitDossier } from '../types/transit';
 import { UserAccount, ROLE_CONFIG } from '../types/auth';
 import { loadUsers } from '../utils/authStorage';
 import { GICA_LOGO_BASE64 } from '../data/logoData';
-import { googleSignInForGmail, signOutGmail } from '../utils/gmailAuth';
+import { googleSignInForGmail, signOutGmail, SmtpEmailStatus } from '../utils/gmailAuth';
 import { RecipientEmailsInput, parseEmailListString } from './RecipientEmailsInput';
 
 interface SettingsModalProps {
@@ -51,6 +51,7 @@ interface SettingsModalProps {
   lastSyncTime?: string;
   gmailUser?: User | null;
   gmailToken?: string | null;
+  smtpStatus?: SmtpEmailStatus;
   onGmailAuthUpdated?: (user: User | null, token: string | null) => void;
 }
 
@@ -70,6 +71,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   lastSyncTime,
   gmailUser,
   gmailToken,
+  smtpStatus,
   onGmailAuthUpdated
 }) => {
   const [activeTab, setActiveTab] = useState<'AGENCE' | 'DATABASE'>(initialTab);
@@ -542,50 +544,67 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
 
-              <div className="p-3 bg-indigo-50/60 border border-indigo-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <span className="font-bold text-indigo-950 block">Compte Google expéditeur (Gmail)</span>
-                  <span className="text-[11px] text-indigo-800">
-                    {gmailToken && gmailUser?.email
-                      ? `Connecté en tant que ${gmailUser.email}`
-                      : 'Non connecté — connectez Google pour expédier les fiches PDF par Gmail.'}
+              {smtpStatus?.configured ? (
+                <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <span className="font-bold text-emerald-950 block">
+                      Envoi permanent actif (Serveur SMTP)
+                    </span>
+                    <span className="text-[11px] text-emerald-800">
+                      Expéditeur configuré : <strong className="font-mono">{smtpStatus.senderEmail || 'SMTP'}</strong> — Fonctionne en continu sans jamais reconnecter Google.
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-bold text-[11px] shrink-0">
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Toujours connecté</span>
                   </span>
                 </div>
+              ) : (
+                <div className="p-3 bg-indigo-50/60 border border-indigo-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="font-bold text-indigo-950 block">Compte Google expéditeur (Gmail)</span>
+                    <span className="text-[11px] text-indigo-800">
+                      {gmailToken && gmailUser?.email
+                        ? `Connecté en tant que ${gmailUser.email} (session navigateur en cours)`
+                        : 'Non connecté — connectez Google ou configurez SMTP_USER / SMTP_PASS sur le serveur pour un envoi permanent.'}
+                    </span>
+                  </div>
 
-                {gmailToken ? (
-                  <button
-                    type="button"
-                    onClick={handleDisconnectGmail}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span>Déconnecter Google</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleConnectGmail(false)}
-                    disabled={isGmailLoggingIn}
-                    className="gsi-material-button inline-flex items-center justify-center bg-white hover:bg-slate-50 border border-[#747775] text-[#1f1f1f] rounded-full px-4 h-9 shadow-xs transition-all cursor-pointer disabled:opacity-60"
-                  >
-                    <div className="gsi-material-button-state" />
-                    <div className="gsi-material-button-content-wrapper flex items-center gap-2">
-                      <div className="gsi-material-button-icon w-4 h-4 shrink-0">
-                        <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" className="w-full h-full block">
-                          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                          <path fill="none" d="M0 0h48v48H0z" />
-                        </svg>
+                  {gmailToken ? (
+                    <button
+                      type="button"
+                      onClick={handleDisconnectGmail}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>Déconnecter Google</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleConnectGmail(false)}
+                      disabled={isGmailLoggingIn}
+                      className="gsi-material-button inline-flex items-center justify-center bg-white hover:bg-slate-50 border border-[#747775] text-[#1f1f1f] rounded-full px-4 h-9 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                    >
+                      <div className="gsi-material-button-state" />
+                      <div className="gsi-material-button-content-wrapper flex items-center gap-2">
+                        <div className="gsi-material-button-icon w-4 h-4 shrink-0">
+                          <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" className="w-full h-full block">
+                            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                            <path fill="none" d="M0 0h48v48H0z" />
+                          </svg>
+                        </div>
+                        <span className="gsi-material-button-contents font-semibold text-xs whitespace-nowrap">
+                          {isGmailLoggingIn ? 'Connexion...' : 'Sign in with Google'}
+                        </span>
                       </div>
-                      <span className="gsi-material-button-contents font-semibold text-xs whitespace-nowrap">
-                        {isGmailLoggingIn ? 'Connexion...' : 'Sign in with Google'}
-                      </span>
-                    </div>
-                  </button>
-                )}
-              </div>
+                    </button>
+                  )}
+                </div>
+              )}
 
               {gmailAuthError && (
                 <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-[11px] font-semibold">

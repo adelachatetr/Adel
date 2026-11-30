@@ -1,9 +1,11 @@
+import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
 import { db } from './server/db.js';
+import { getSmtpStatus, sendDossierEmailViaSmtp } from './server/mailer.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,7 +21,7 @@ async function startServer() {
   app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Cache-Control, Pragma, X-Requested-With');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Cache-Control, Pragma, X-Requested-With, X-Action-Path');
     res.setHeader('Access-Control-Max-Age', '86400');
     if (req.method === 'OPTIONS') {
       return res.sendStatus(200);
@@ -243,6 +245,46 @@ async function startServer() {
       res.json({ success: true, version: state.version, users: state.users });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e?.message });
+    }
+  });
+
+  // Email status & permanent SMTP dispatch endpoints
+  app.get('/api/email/status', (_req, res) => {
+    const status = getSmtpStatus();
+    res.json({
+      success: true,
+      configured: status.configured,
+      senderEmail: status.senderEmail
+    });
+  });
+
+  app.post('/api/email/send-dossier', async (req, res) => {
+    try {
+      const status = getSmtpStatus();
+      if (!status.configured) {
+        return res.status(503).json({
+          success: false,
+          error: 'Envoi serveur SMTP non configuré (variables SMTP_USER / SMTP_PASS manquantes).'
+        });
+      }
+      const result = await sendDossierEmailViaSmtp(req.body || {});
+      return res.json({
+        success: true,
+        messageId: result.messageId,
+        senderEmail: result.senderEmail
+      });
+    } catch (e: any) {
+      const message = e?.message || 'Erreur lors de l\'envoi SMTP de l\'e-mail.';
+      const isValidation =
+        message.includes('invalide') ||
+        message.includes('obligatoire') ||
+        message.includes('manquant') ||
+        message.includes('taille') ||
+        message.includes('PDF valide');
+      return res.status(isValidation ? 400 : 500).json({
+        success: false,
+        error: message
+      });
     }
   });
 

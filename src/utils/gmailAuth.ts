@@ -230,3 +230,79 @@ export async function sendDossierPdfViaGmail(params: SendDossierPdfEmailParams):
   const result = await response.json();
   return { id: result.id };
 }
+
+export interface SmtpEmailStatus {
+  configured: boolean;
+  senderEmail: string | null;
+}
+
+export async function fetchServerEmailStatus(): Promise<SmtpEmailStatus> {
+  try {
+    const res = await fetch(`/api/email/status?t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: {
+        'X-Action-Path': '/api/email/status'
+      }
+    });
+    if (!res.ok) {
+      return { configured: false, senderEmail: null };
+    }
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return { configured: false, senderEmail: null };
+    }
+    const data = await res.json();
+    return {
+      configured: Boolean(data?.configured),
+      senderEmail: typeof data?.senderEmail === 'string' ? data.senderEmail : null
+    };
+  } catch {
+    return { configured: false, senderEmail: null };
+  }
+}
+
+export interface SendDossierPdfServerSmtpParams {
+  recipients: string[];
+  subject: string;
+  textBody: string;
+  companyName: string;
+  pdfFilename: string;
+  pdfBytes: Uint8Array;
+}
+
+export async function sendDossierPdfViaServerSmtp(
+  params: SendDossierPdfServerSmtpParams
+): Promise<{ id: string; senderEmail: string }> {
+  const pdfBase64 = uint8ArrayToBase64(params.pdfBytes);
+  const response = await fetch('/api/email/send-dossier', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Action-Path': '/api/email/send-dossier'
+    },
+    body: JSON.stringify({
+      recipients: params.recipients,
+      subject: params.subject,
+      textBody: params.textBody,
+      companyName: params.companyName,
+      pdfFilename: params.pdfFilename,
+      pdfBase64
+    })
+  });
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error('Le serveur d\'envoi e-mail n\'a pas répondu au format attendu.');
+  }
+
+  const data = await response.json();
+  if (!response.ok || !data?.success) {
+    throw new Error(data?.error || `Erreur serveur lors de l'envoi (${response.status}).`);
+  }
+
+  return {
+    id: data.messageId || 'sent',
+    senderEmail: data.senderEmail || ''
+  };
+}
+

@@ -20,7 +20,7 @@ import { LoginView } from './components/LoginView';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { UserManagementModal } from './components/UserManagementModal';
 import { User as FirebaseUser } from 'firebase/auth';
-import { initGmailAuth } from './utils/gmailAuth';
+import { initGmailAuth, fetchServerEmailStatus, SmtpEmailStatus } from './utils/gmailAuth';
 import { AuthSession } from './types/auth';
 import { getCurrentSession, clearSession } from './utils/authStorage';
 import { TransitCheque, TransitDossier, ChequeStatus, DossierStatus } from './types/transit';
@@ -73,6 +73,7 @@ export default function App() {
   // In-memory Google Gmail OAuth state (never persisted in localStorage)
   const [gmailUser, setGmailUser] = useState<FirebaseUser | null>(null);
   const [gmailToken, setGmailToken] = useState<string | null>(null);
+  const [smtpStatus, setSmtpStatus] = useState<SmtpEmailStatus>({ configured: false, senderEmail: null });
 
   const [isBordereauModalOpen, setIsBordereauModalOpen] = useState(false);
   const [preSelectedForBordereau, setPreSelectedForBordereau] = useState<TransitCheque[]>([]);
@@ -304,6 +305,9 @@ export default function App() {
     const unsubscribe = initGmailAuth(({ user, token }) => {
       setGmailUser(user);
       setGmailToken(token);
+    });
+    fetchServerEmailStatus().then(status => {
+      setSmtpStatus(status);
     });
     return () => unsubscribe();
   }, []);
@@ -826,6 +830,7 @@ export default function App() {
         onForceSync={() => triggerSync(true)}
         gmailUser={gmailUser}
         gmailToken={gmailToken}
+        smtpStatus={smtpStatus}
         onGmailAuthUpdated={(user, token) => {
           setGmailUser(user);
           setGmailToken(token);
@@ -1012,6 +1017,7 @@ export default function App() {
         defaultRecipientEmail={settings.notificationEmail}
         gmailUser={gmailUser}
         gmailToken={gmailToken}
+        smtpStatus={smtpStatus}
         onGmailAuthUpdated={(user, token) => {
           setGmailUser(user);
           setGmailToken(token);
@@ -1019,7 +1025,7 @@ export default function App() {
         onEmailSentSuccess={(recipient, sentDossier) => {
           showSyncToast(
             'success',
-            `Fiche PDF du dossier ${sentDossier.dossierNumber} envoyée par Gmail à ${recipient}`
+            `Fiche PDF du dossier ${sentDossier.dossierNumber} envoyée à ${recipient}`
           );
         }}
       />
@@ -1061,6 +1067,7 @@ export default function App() {
         lastSyncTime={lastSyncTime}
         gmailUser={gmailUser}
         gmailToken={gmailToken}
+        smtpStatus={smtpStatus}
         onGmailAuthUpdated={(user, token) => {
           setGmailUser(user);
           setGmailToken(token);
